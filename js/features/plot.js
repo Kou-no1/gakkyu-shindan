@@ -191,7 +191,8 @@ function build(a){
       var i = a.pupils.indexOf(x.b); if(i<0) return;
       var q = pts[i], k = moveKind(x);
       q.prev = x.a; q.mk = k;
-      if(k){ kinds[k]++; q.px = X(x.a.s.harm); q.py = Y(x.a.s.appr); }
+      // 矢印は得点の変化そのもの（向きと長さ）にし、今回の点に届くよう、点と同じだけずらして始める
+      if(k){ kinds[k]++; q.px = X(x.a.s.harm)+(q.x-X(q.h)); q.py = Y(x.a.s.appr)+(q.y-Y(q.a)); }
       else kinds.same++;
     });
   }
@@ -359,8 +360,7 @@ function svgMarkup(m, opt){
     h.push('</g><g class="pl-mvs">');
     movers.forEach(function(q){
       var dx = q.x-q.px, dy = q.y-q.py, len = Math.sqrt(dx*dx+dy*dy);
-      var s0 = R*0.9, s1 = R*1.35+2, hl = 6.5, hw = 3.6;
-      if(len < s0+s1+hl+1){ s0 = Math.max(0, len-s1-hl-1); }
+      var s0 = len<40 ? 2 : R*0.9, s1 = R*1.35+2, hl = 6.5, hw = 3.6;
       if(len < s1+hl+1) return;
       var ux = dx/len, uy = dy/len;
       var x0 = q.px+ux*s0, y0 = q.py+uy*s0, x2 = q.x-ux*s1, y2 = q.y-uy*s1;
@@ -616,9 +616,6 @@ function wire(body){
     if(b){ focusI = +b.getAttribute('data-i'); refresh(); }
   });
   plot.addEventListener('focusout', function(){ focusI = null; refresh(); });
-  plot.addEventListener('keydown', function(e){
-    if(e.key==='Escape' && !tip.hidden){ tip.hidden = true; e.stopPropagation(); }
-  });
 }
 
 function fillTip(tip, q){
@@ -674,8 +671,9 @@ function onAnalysis(a){
 }
 GS.on('analyzed', onAnalysis);
 GS.on('render:diag', onAnalysis);
-GS.on('step', function(){
-  var tip = GS.$('#pl-card .pl-tip'); if(tip) tip.hidden = true;
-});
+function hideTip(){ var tip = GS.$('#pl-card .pl-tip'); if(tip) tip.hidden = true; }
+GS.on('step', hideTip);
+// Esc でツールチップを閉じる（ホバー中でも効くよう document で受ける）
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') hideTip(); });
 
 })();
