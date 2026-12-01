@@ -301,52 +301,181 @@ function renderPlanBody(a){
   $('#planOut').innerHTML = h.join('');
 }
 
-/* ══ 7. 匿名の相談文 ══ */
+/* ══ 7. 匿名の相談文 ══
+   選択・補足・本文は、このページの変数 pr だけで覚える（保存しない）。描き直し（render:prompt）でも引き継ぐ。
+   補足欄は作る前に、本文はコピー・保存の前に、匿名化チェック（core.js の scanPII）にかける。
+   利用者由来の文字（補足・本文・氏名）は innerHTML に入れるとき必ず esc() を通す。 */
+var PR_KIND = {name:'名簿の氏名', person:'人名らしき書き方', school:'学校名らしき文字列', place:'自治体名と学校',
+               room:'学級名らしき文字列', phone:'電話番号らしき文字列', mail:'メールアドレスらしき文字列', number:'出席番号'};
+var pr = { a:null, tokens:null, scope:'focus', withAsk:true, withItems:true,
+           extra:'', body:'', made:'', ignore:{}, okKeys:{}, extraHits:[], bodyHits:[], timer:{} };
+
+function prTokens(a){
+  if(!pr.tokens || pr.tokens.a!==a){
+    var cur = (state.analysis===a && state.pupils.length) ? state.pupils : a.pupils;
+    pr.tokens = {a:a, list:C.nameTokens(cur, state.prev ? state.prev.pupils : [])};
+  }
+  return pr.tokens.list;
+}
+function prOpt(){ return {}; }
+function prScan(a, text){ return C.groupPII(C.scanPII(text, {tokens:prTokens(a), ignore:pr.ignore, noNumbers:!!prOpt().noNumbers})); }
+function prFixes(g){ return C.piiFixes(g.hit, prOpt()); }
+function prKey(g){ return g.kind+'\u0000'+g.key; }
+function prLater(k, fn){ clearTimeout(pr.timer[k]); pr.timer[k]=setTimeout(fn, 180); }
+
+function prHitsHTML(groups, where){
+  var h=['<p class="pr-scan-h"><b>'+(where==='extra'?'補足':'本文')+'に、氏名・学校名などらしき文字列が'+groups.length+'件ある。</b>'
+    +(where==='extra' ? '置き換えるか削除してから相談文を作る。氏名などでなければ「このまま使う」。'
+                      : '直すか、下で確かめるまで、コピーも保存もできない。')+'</p><ul class="pr-hits">'];
+  groups.forEach(function(g,i){
+    var t='「'+g.text+'」';
+    h.push('<li class="pr-hit"><span class="pr-kind">'+PR_KIND[g.kind]+'</span><mark class="pr-mark">'+esc(g.text)+'</mark>'
+      +(g.spans.length>1?'<span class="pr-n">'+g.spans.length+'か所</span>':'')+'<span class="pr-acts">'
+      + prFixes(g).map(function(f,k){
+          return '<button type="button" class="btn ghost sm" data-fix="'+i+'-'+k+'" aria-label="'+esc(t+'を'+f.label)+'">'+esc(f.label)+'</button>';
+        }).join('')
+      + (where==='extra'
+          ? '<button type="button" class="btn ghost sm" data-keep="'+i+'" aria-label="'+esc(t+'をこのまま使う')+'">このまま使う</button>'
+          : '<button type="button" class="btn ghost sm" data-loc="'+i+'" aria-label="'+esc(t+'の場所を本文で選ぶ')+'">場所を選ぶ</button>')
+      +'</span></li>');
+  });
+  h.push('</ul>');
+  return h.join('');
+}
+function prCheckExtra(a){
+  var g = prScan(a, pr.extra), box=$('#prExtraScan');
+  pr.extraHits = g;
+  if(box) box.innerHTML = g.length ? prHitsHTML(g,'extra') : '';
+  var m=$('#prGenMsg'); if(m && !g.length) m.textContent='';
+  return g;
+}
+function prBodyOk(){ return pr.bodyHits.every(function(g){ return pr.okKeys[prKey(g)]; }); }
+function prGate(){
+  var ok = !!pr.body && prBodyOk();
+  $$('#btnCopy,#btnSave').forEach(function(b){ b.disabled = !ok; });
+  return ok;
+}
+function prCheckBody(a){
+  var g = pr.body ? prScan(a, pr.body) : [], box=$('#prBodyScan');
+  pr.bodyHits = g;
+  if(box){
+    box.className = 'pr-scan'+(pr.body && !g.length ? ' ok' : '');
+    box.innerHTML = !pr.body ? ''
+      : !g.length ? '<p class="pr-scan-h">名簿の氏名・学校名・学級名・連絡先らしき文字列は見つからなかった。</p>'
+      : prHitsHTML(g,'body')
+        +'<label class="pr-confirm"><input type="checkbox" id="prOk"'+(prBodyOk()?' checked':'')+'>'
+        +'上の文字列は、氏名・学校名などではないと確かめた（このままコピー・保存する）</label>';
+  }
+  prGate();
+  return g;
+}
+function prFocusBox(where){
+  var box=$(where==='extra'?'#prExtraScan':'#prBodyScan'), b=box && box.querySelector('button');
+  if(b) b.focus(); else { var f=$(where==='extra'?'#extra':'#promptOut'); if(f) f.focus(); }
+}
+function prSelect(sp){
+  var ta=$('#promptOut'); if(!ta) return;
+  ta.blur(); ta.setSelectionRange(sp.start, sp.end); ta.focus();
+}
+function prOnHit(e, where, a){
+  var b = e.target.closest ? e.target.closest('button') : null; if(!b) return;
+  var list = where==='extra' ? pr.extraHits : pr.bodyHits, g, d=b.dataset;
+  if(d.fix){
+    var p=d.fix.split('-'); g=list[+p[0]];
+    var f = g && prFixes(g)[+p[1]]; if(!f) return;
+    if(where==='extra'){ pr.extra=C.fixPII(pr.extra, g.spans, f.value); $('#extra').value=pr.extra; prCheckExtra(a); }
+    else { pr.body=C.fixPII(pr.body, g.spans, f.value); $('#promptOut').value=pr.body; prCheckBody(a); }
+    prFocusBox(where);
+  } else if(d.keep){
+    g=list[+d.keep]; if(!g) return;
+    pr.ignore[g.key]=true;
+    prCheckExtra(a); if(pr.body) prCheckBody(a);
+    prFocusBox(where);
+  } else if(d.loc){
+    g=list[+d.loc]; if(g) prSelect(g.spans[0]);
+  }
+}
+
 function renderPrompt(a){ renderPromptBody(a); emit('render:prompt', a); }
 function renderPromptBody(a){
+  if(pr.a!==a){                       // 新しいデータ：本文と確認は作り直し。選択と補足は引き継ぐ
+    pr.a=a; pr.body=''; pr.made=''; pr.ignore={}; pr.okKeys={};
+  }
   var h=[];
-  h.push('<div class="card"><h2><span class="k">STEP 04</span>AIに渡す相談文をつくる</h2>'
-    +'<p class="hint">氏名・学校名・学級名は入りません。出席番号と得点だけで組み立てます。生成後の本文は編集できます。コピーしてお使いのAIに貼り付けてください。</p>');
+  h.push('<div class="card pr"><h2><span class="k">STEP 04</span>AIに渡す相談文をつくる</h2>'
+    +'<p class="hint">氏名・学校名・学級名は入れない。出席番号と得点だけで組み立てる。補足は作る前に、本文はコピーの前に、氏名・学校名などが紛れていないかを確かめる。できた本文は編集できる。</p>');
 
   h.push('<div class="scope">'
     +'<label><input type="radio" name="scope" value="summary"> 集計だけ渡す<span>学級全体の数字と項目別の該当人数のみ。個人の行は入りません。</span></label>'
-    +'<label><input type="radio" name="scope" value="focus" checked> 集計＋要対応の児童<span>所見のついた児童だけ、出席番号と39項目の素点を添えます。</span></label>'
+    +'<label><input type="radio" name="scope" value="focus"> 集計＋要対応の児童<span>所見のついた児童だけ、出席番号と39項目の素点を添えます。</span></label>'
     +'<label><input type="radio" name="scope" value="all"> 集計＋全員<span>全員ぶんの素点を添えます。人数が多いと本文が長くなります。</span></label>'
     +'</div>');
 
   h.push('<div class="row" style="margin-bottom:10px">'
-    +'<label><input type="checkbox" id="optAsk" checked> 学級経営の実行策を求める文をつける</label>'
-    +'<label style="margin-left:14px"><input type="checkbox" id="optItems" checked> 質問項目の文言を添える（AIの解釈精度が上がります）</label></div>');
+    +'<label><input type="checkbox" id="optAsk"> 学級経営の実行策を求める文をつける</label>'
+    +'<label style="margin-left:14px"><input type="checkbox" id="optItems"> 質問項目の文言を添える（AIの解釈精度が上がります）</label></div>');
 
-  h.push('<label for="extra" style="display:block;margin-bottom:5px">補足したい事情（任意）</label>'
-    +'<input type="text" id="extra" placeholder="例：2学期から学級編成をやり直した／特別支援の在籍が数名いる　※氏名や学校名は書かないでください">');
+  h.push('<label for="extra" class="pr-lbl">補足したい事情（任意）</label>'
+    +'<textarea id="extra" class="pr-extra" rows="2" spellcheck="false" aria-describedby="prExtraScan" placeholder="例：2学期から学級編成をやり直した／特別支援の在籍が数名いる　※氏名や学校名は書かない"></textarea>'
+    +'<div id="prExtraScan" class="pr-scan" tabindex="-1" aria-live="polite"></div>');
 
   h.push('<div class="audit"><div><h4>相談文に入るもの</h4><ul>'
     +'<li>出席番号</li><li>39項目の素点（1〜4）</li><li>領域ごとの合計と学級平均</li><li>4群の分布</li><li>入力した全国平均</li></ul></div>'
     +'<div><h4>相談文に入らないもの</h4><ul>'
     +'<li>氏名・ふりがな</li><li>学校名・学級名・自治体名</li><li>実施日・年度</li><li>性別・国籍・在籍状況</li><li>この画面に貼り付けた原文</li></ul></div></div>');
 
-  h.push('<div class="row" style="margin-bottom:10px"><button type="button" class="btn" id="btnGen">相談文をつくる</button>'
-    +'<button type="button" class="btn ghost" id="btnCopy" disabled>コピーする</button>'
-    +'<span class="hint" id="copyMsg"></span></div>');
+  h.push('<div class="row pr-gen"><button type="button" class="btn" id="btnGen">相談文をつくる</button>'
+    +'<span class="hint" id="prGenMsg" aria-live="polite"></span></div>');
   h.push('<label class="sr" for="promptOut">相談文</label><textarea id="promptOut" rows="16" spellcheck="false" placeholder="「相談文をつくる」を押すと、ここに本文が出ます。"></textarea>');
+  h.push('<div id="prBodyScan" class="pr-scan" tabindex="-1" aria-live="polite"></div>');
+  h.push('<div class="row pr-actions"><button type="button" class="btn" id="btnCopy" disabled>コピーする</button>'
+    +'<span class="hint" id="copyMsg" aria-live="polite"></span></div>');
   h.push('</div>');
 
   $('#promptWrap').innerHTML = h.join('');
 
+  // 覚えている選択・補足・本文を戻す（値は DOM のプロパティで入れるので、エスケープの心配がない）
+  $$('input[name=scope]').forEach(function(r){
+    r.checked = r.value===pr.scope;
+    r.addEventListener('change', function(){ if(r.checked) pr.scope=r.value; });
+  });
+  $('#optAsk').checked = pr.withAsk;   $('#optAsk').addEventListener('change', function(){ pr.withAsk=this.checked; });
+  $('#optItems').checked = pr.withItems; $('#optItems').addEventListener('change', function(){ pr.withItems=this.checked; });
+  var ex=$('#extra'), ta=$('#promptOut');
+  ex.value = pr.extra; ta.value = pr.body;
+  if(pr.extra) prCheckExtra(a);
+  prCheckBody(a);
+
+  ex.addEventListener('input', function(){ pr.extra=ex.value; prLater('extra', function(){ prCheckExtra(a); }); });
+  ta.addEventListener('input', function(){ pr.body=ta.value; prLater('body', function(){ prCheckBody(a); }); });
+  $('#prExtraScan').addEventListener('click', function(e){ prOnHit(e,'extra',a); });
+  $('#prBodyScan').addEventListener('click', function(e){ prOnHit(e,'body',a); });
+  $('#prBodyScan').addEventListener('change', function(e){
+    if(!e.target || e.target.id!=='prOk') return;
+    pr.bodyHits.forEach(function(g){ if(e.target.checked) pr.okKeys[prKey(g)]=true; else delete pr.okKeys[prKey(g)]; });
+    prGate();
+  });
+
   $('#btnGen').addEventListener('click', function(){
-    var scope = ($$('input[name=scope]').filter(function(r){ return r.checked; })[0]||{}).value || 'focus';
-    var txt = buildPrompt(a, scope, $('#optAsk').checked, $('#optItems').checked, $('#extra').value.trim());
-    $('#promptOut').value = txt;
-    $('#btnCopy').disabled = false;
-    $('#copyMsg').textContent = '約'+txt.length.toLocaleString()+'文字。氏名は含まれていません。';
+    pr.extra = ex.value;
+    var g = prCheckExtra(a);
+    if(g.length){
+      $('#prGenMsg').textContent = '補足の'+g.length+'件を片付けるまで、相談文は作らない。';
+      prFocusBox('extra'); return;
+    }
+    $('#prGenMsg').textContent = '';
+    var txt = buildPrompt(a, pr.scope, pr.withAsk, pr.withItems, pr.extra.trim());
+    pr.body = pr.made = txt; ta.value = txt;
+    prCheckBody(a);
+    $('#copyMsg').textContent = '約'+txt.length.toLocaleString()+'文字。';
   });
   $('#btnCopy').addEventListener('click', function(){
-    var ta=$('#promptOut');
+    pr.body = ta.value; prCheckBody(a);
+    if(!prGate()){ $('#copyMsg').textContent='本文の当たりを直すか、確かめてからコピーする。'; prFocusBox('body'); return; }
     ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
     function done(ok){
-      $('#copyMsg').textContent = ok ? 'コピーしました。AIの入力欄に貼り付けてください。'
-                                     : '本文を選択した状態にしました。Ctrl+C（Macは⌘+C）でコピーしてください。';
+      $('#copyMsg').textContent = ok ? 'コピーした。AIの入力欄に貼り付ける。'
+                                     : '本文を選択した。Ctrl+C（Macは⌘+C）でコピーする。';
     }
     if(navigator.clipboard && navigator.clipboard.writeText){
       navigator.clipboard.writeText(ta.value).then(function(){ done(true); }, function(){ done(false); });

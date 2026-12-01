@@ -770,6 +770,264 @@ function buildPrompt(a, scope, withAsk, withItems, extra){
   return L.join('\n');
 }
 
+/* ══ 7b. 匿名化チェック ─────────────────
+   補足欄と生成後の本文から、氏名・学校名・学級名・連絡先らしき文字列を探す（画面には触れない）。
+   誤検出を減らすための約束：
+   ・名簿から作る語は2文字以上だけ。かなだけの語は、前後が語の切れ目（かな以外・助詞・敬称）のときだけ当てる。
+   ・「ある小学校」「市内の学校」「小集団」「10-11-12（得点の並び）」のような一般的な書き方には反応しない。
+   返す位置は元の文字列での位置。読み替え（全角英数→半角、カタカナ→ひらがな、英大文字→小文字）は
+   1文字対1文字なので、位置はずれない。 ── */
+var PR_KJ = '\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uD800-\\uDFFF々〆ヶ';   // 漢字（文字クラスの中身）
+var reKJ = new RegExp('['+PR_KJ+']');
+function prFoldA(s){
+  return String(s==null?'':s).replace(/[！-～]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); })
+                             .replace(/　/g,' ');
+}
+function prFoldK(s){
+  return prFoldA(s).replace(/[ァ-ヶ]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0x60); })
+                   .replace(/[A-Z]/g,function(c){ return c.toLowerCase(); });
+}
+function prIsKJ(c){ return !!c && reKJ.test(c); }
+function prIsHira(c){ return !!c && /[ぁ-ゖゝゞ]/.test(c); }
+function prIsKata(c){ return !!c && /[ァ-ヺー-ヾ]/.test(c); }
+function prIsKanaF(c){ return !!c && /[ぁ-ゖゝゞー]/.test(c); }   // 読み替え後のかな
+function prIsKKA(c){ return prIsKJ(c) || prIsKata(c) || /[A-Za-z0-9]/.test(c||''); }
+function prWords(s){ return s.split(' '); }
+
+/* 名簿の氏名から、照らし合わせる語を作る。
+   姓・名に区切りがあればそれぞれ、無ければ文字種の切れ目（漢字→かな）で分け、
+   漢字だけで区切りも無いときは、頭と末尾の2〜3文字を姓・名の候補にする。 */
+var PR_NAME_STOP = prWords('男子 女子 転入 転出 欠席 未回答 未実施 番号 出席番号 氏名 名前 なし 平均 合計 小計 備考 特支 通級 学級 児童 生徒 見学 ふりがな 性別');
+function prScripts(s){
+  var out=[], cur='', ck='';
+  for(var i=0;i<s.length;i++){
+    var c=s[i], k = prIsKJ(c)?'k' : prIsHira(c)?'h' : c==='ー'?'L' : prIsKata(c)?'K' : /[A-Za-z]/.test(c)?'a' : '';
+    if(k==='L'){ if(cur) cur+=c; continue; }
+    if(!k){ if(cur) out.push(cur); cur=''; ck=''; continue; }
+    if(ck && k!==ck){ out.push(cur); cur=''; }
+    cur+=c; ck=k;
+  }
+  if(cur) out.push(cur);
+  return out;
+}
+function nameTokens(pupils, prevPupils){
+  var map={}, order=[];
+  function add(raw, no, prev){
+    var t=prFoldK(raw);
+    if(t.length<2 || PR_NAME_STOP.indexOf(raw)>=0 || PR_NAME_STOP.indexOf(t)>=0) return;
+    var e=map[t]; if(!e){ e=map[t]={t:t, raw:raw, nos:[], pnos:[]}; order.push(e); }
+    var arr = prev ? e.pnos : e.nos;
+    if(arr.indexOf(no)<0) arr.push(no);
+  }
+  function addName(p, prev){
+    var s=prFoldA(p && p.name || '').replace(/[0-9]+/g,' ');
+    var chunks=s.split(new RegExp('[^A-Za-z\\u3041-\\u3096\\u309D\\u309E\\u30A1-\\u30FA\\u30FC-\\u30FE'+PR_KJ+']+')).filter(Boolean);
+    if(!chunks.length) return;
+    add(chunks.join(''), p.no, prev);                                     // 氏名の全部
+    if(chunks.length>1){ chunks.forEach(function(c){ add(c, p.no, prev); }); return; }   // 姓・名
+    var segs=prScripts(chunks[0]);
+    if(segs.length>1){
+      add(segs[0], p.no, prev); add(segs.slice(1).join(''), p.no, prev);
+      segs.forEach(function(g){ add(g, p.no, prev); });
+    } else if(prIsKJ(chunks[0].charAt(0)) && chunks[0].length>=3){
+      var w=chunks[0], L=w.length;
+      for(var k=2;k<=Math.min(3,L-1);k++){ add(w.slice(0,k), p.no, prev); add(w.slice(L-k), p.no, prev); }
+    }
+  }
+  (pupils||[]).forEach(function(p){ addName(p,false); });
+  (prevPupils||[]).forEach(function(p){ addName(p,true); });
+  return order;
+}
+
+var PR_LP = 'はがをにとのもへやで';                         // かなの名前の直前に来てよい助詞
+var PR_RP = prWords('さん くん ちゃん さま たち って まで より しか こそ など が は を に と の も へ や で か ね よ だ');
+var PR_HON = prWords('さん くん ちゃん さま 様 君 氏 先生');      // 置き換えの範囲に含める敬称
+function prNameHits(F, tokens){
+  var out=[];
+  (tokens||[]).forEach(function(tk){
+    var t=tk.t, kana=/^[ぁ-ゖゝゞー]+$/.test(t), alpha=/^[a-z]+$/.test(t);
+    for(var i=F.indexOf(t); i>=0; i=F.indexOf(t,i+1)){
+      var e=i+t.length, pc=F.charAt(i-1), nc=F.charAt(e);
+      if(kana){
+        if(prIsKanaF(pc) && PR_LP.indexOf(pc)<0) continue;
+        if(prIsKanaF(nc) && !PR_RP.some(function(w){ return F.substr(e,w.length)===w; })) continue;
+      } else if(alpha && (/[a-z0-9]/.test(pc) || /[a-z0-9]/.test(nc))) continue;
+      for(var k=0;k<PR_HON.length;k++){ if(F.substr(e,PR_HON[k].length)===PR_HON[k]){ e+=PR_HON[k].length; break; } }
+      out.push({kind:'name', start:i, end:e, key:t, nos:tk.nos.slice(), pnos:tk.pnos.slice(), pri:5});
+    }
+  });
+  return out;
+}
+
+/* 学校名：「◯◯小学校」「◯◯学園」「◯◯小」。一般的な言い方（公立・市内・ある など）は除く。 */
+var PR_SCH_STOP = prWords('公立 私立 国立 市立 県立 区立 町立 村立 都立 府立 道立 近隣 近く 地元 地域 全国 全 各 本 当 該当 同 他 別 前 元 旧 新 次 隣 隣接 一般 普通 通常 附属 付属 夜間 進学 進学先 出身 系列 市内 町内 村内 区内 県内 都内 府内 道内 管内 域内 校区内 学区内 小 中 大 高 小中 各地 近所 周辺 地方 都市部 郡部 山間部');
+var PR_SCH_HSTOP = prWords('ある この その あの どの おなじ こんな そんな あんな どんな いろんな おおきな ちいさな ほか べつ となり ちかく ふつう いい よい');
+var PR_ABBR_STOP = prWords('大小 最小 縮小 極小 弱小 過小 矮小 中小 微小 狭小 短小 軽小 群小 卑小');
+function prSchoolHits(A){
+  var out=[], re=/特別支援学校|養護学校|小中学校|小学校|中学校|義務教育学校|学園|小学部|中学部/g, m;
+  while((m=re.exec(A))){
+    var s=m.index, e=s+m[0].length, j=s, c=A.charAt(s-1);
+    if(prIsKKA(c)){
+      while(j>0 && s-j<12 && prIsKKA(A.charAt(j-1))) j--;
+      if(PR_SCH_STOP.indexOf(A.slice(j,s))<0) out.push({kind:'school', start:j, end:e, pri:3});
+    } else if(prIsHira(c) && /^(小中学校|小学校|中学校)$/.test(m[0])){
+      while(j>0 && s-j<8 && prIsHira(A.charAt(j-1))) j--;
+      var run=A.slice(j,s), cut=-1;
+      for(var q=0;q<run.length;q++) if('のはがをにでもへや'.indexOf(run.charAt(q))>=0) cut=q;
+      var pre=run.slice(cut+1);
+      if(pre.length<2 || PR_SCH_HSTOP.indexOf(pre)>=0) continue;
+      if(cut<0 && prIsKJ(A.charAt(j-1))) continue;                       // 「楽しい小学校」のような送りがな
+      out.push({kind:'school', start:s-pre.length, end:e, pri:3});
+    }
+  }
+  re=/小/g;
+  while((m=re.exec(A))){                                                  // 「◯◯小」
+    var t=m.index, nc=A.charAt(t+1), k2=t;
+    if(nc && (prIsKJ(nc) || prIsKata(nc) || (prIsHira(nc) && 'のでにはがへとやもを'.indexOf(nc)<0))) continue;  // 小学校・小集団・小さい など
+    while(k2>0 && t-k2<8 && prIsKJ(A.charAt(k2-1))) k2--;
+    var p2=A.slice(k2,t);
+    if(!p2 || (p2.length===1 && '東西南北'.indexOf(p2)<0)) continue;
+    if(PR_ABBR_STOP.indexOf(A.slice(t-1,t+1))>=0 || PR_SCH_STOP.indexOf(p2)>=0) continue;
+    out.push({kind:'school', start:k2, end:t+1, pri:3});
+  }
+  return out;
+}
+
+/* 市区町村名＋学校：「◯◯市立…学校」「◯◯市の小学校」「◯◯町教育委員会」など */
+var PR_PLACE_STOP = prWords('地区 学区 校区 市区 都市 町村 市町 同市 本市 当市 各市 他市 区市 全市 全県 本県 当県 同県 各県 他県 都道府県 道府県 府県 市町村 区町村 同町 本町 当町 各町 他町 同村 本村 隣町 隣市 隣県 近隣市 管区 特別区 行政区 下町 城下町 門前町 宿場町 港町 首都 中核市 政令市');
+var PR_SCH_ALT = '特別支援学校|小中学校|小学校|中学校|義務教育学校|学校|学園';
+var rePlace1 = new RegExp('(['+PR_KJ+']{1,6}[都道府県市区町村])立['+PR_KJ+']{0,8}(?:'+PR_SCH_ALT+')','g');
+var rePlace2 = new RegExp('(['+PR_KJ+']{1,6}[市区町村])(?:内の|内|の|にある)?(?:'+PR_SCH_ALT+'|教育委員会|教委)','g');
+function prPlaceHits(A){
+  var out=[];
+  [rePlace1, rePlace2].forEach(function(re){
+    var m; re.lastIndex=0;
+    while((m=re.exec(A))){ if(PR_PLACE_STOP.indexOf(m[1])<0) out.push({kind:'place', start:m.index, end:m.index+m[0].length, pri:3}); }
+  });
+  return out;
+}
+
+/* 学級名：「5年2組」「五年二組」「5-2」「5の2」。得点の並び（10-11-12）や「2-3人」には反応しない。 */
+function prRoomHits(A){
+  var out=[], m;
+  var re1=/(第[ \t]*)?([0-9]{1,2}|[一二三四五六])[ \t]*学?年[ \t]*([0-9]{1,2}|[一二三四五六七八九十]|[A-Za-z]|[いろはにほへと])[ \t]*組/g;
+  while((m=re1.exec(A))) out.push({kind:'room', start:m.index, end:m.index+m[0].length, pri:3});
+  var re2=/[1-6][ \t]?[-‐−ー―の][ \t]?[1-9]/g;
+  while((m=re2.exec(A))){
+    var s=m.index, e=s+m[0].length, pc=A.charAt(s-1), nc=A.charAt(e);
+    re2.lastIndex=s+1;
+    if(/[0-9.,\/:\-‐−ー―#A-Za-z]/.test(pc) || (pc && '第問項号№'.indexOf(pc)>=0)) continue;
+    if(/[0-9.,\/:%\-‐−ー―]/.test(nc) || (nc && '人名分回時日月年点個枚歳才週割倍位問項号台冊本秒'.indexOf(nc)>=0)) continue;
+    out.push({kind:'room', start:s, end:e, pri:3});
+  }
+  return out;
+}
+
+/* 電話番号（10〜11桁）とメールアドレス */
+function prContactHits(A){
+  var out=[], m, re=/0[0-9]{1,4}[-‐−ー―() \t]{0,2}[0-9]{1,4}[-‐−ー―() \t]{0,2}[0-9]{3,4}/g;
+  while((m=re.exec(A))){
+    var s=m.index, e=s+m[0].length, d=m[0].replace(/[^0-9]/g,'').length;
+    if(/[0-9\-‐−]/.test(A.charAt(s-1)) || /[0-9\-‐−]/.test(A.charAt(e)) || d<10 || d>11){ re.lastIndex=s+1; continue; }
+    out.push({kind:'phone', start:s, end:e, pri:4});
+  }
+  re=/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+/g;
+  while((m=re.exec(A))) out.push({kind:'mail', start:m.index, end:m.index+m[0].length, pri:4});
+  return out;
+}
+
+/* 名簿に無い人名：「◯◯さん」「◯◯くん」「◯◯先生」。続柄・役職などの一般的な呼び方は除く。 */
+var PR_PER_STOP = prWords('皆 母 父 兄 姉 弟 妹 奥 娘 息子 子 孫 嫁 婿 叔父 叔母 伯父 伯母 祖父 祖母 親御 隣 本人 相手 先方 友達 友人 担任 副担任 前担任 元担任 新担任 学年主任 研究主任 教頭 副校長 養護 専科 学年 管理職 主幹 教務 生徒指導 教育相談 特別支援 通級 音楽 図工 体育 理科 算数 国語 社会 英語 外国語 家庭科 書写 生活科 図書 少人数 交換 学級 若手 先輩 後輩 同僚 保健 学童 塾 学校医 用務 給食 事務 栄養 司書 地域 見守り 苦労 馳走 世話 愁傷 諸 殿 各位 実習生 転校生 転入生 上級生 下級生 中学生 高校生 大学生 卒業生 新入生 保育士 栄養士 弁護士 消防士 博士 心理士 臨床心理士 介助 支援 講師 民生委員 '
+  +'ママ パパ コーチ ドクター ナース シェフ マスター ゲスト スタッフ メンバー ボランティア サポーター ヘルパー カウンセラー ドライバー クラス チーム '
+  +'alt aet jte pta ict sc ssw mr mrs ms dr');
+var PR_PER_HSTOP = prWords('みな みんな おかあ おとう おにい おねえ おばあ おじい おば おじ おく おこ あか ねえ にい かあ とう ばあ じい おまわり おいしゃ おとなり おつかれ ごくろう おかげ ごちそう おせわ おだいじ おきゃく おたがい おきのどく ぼく わたし おれ あたし だれ どなた ねこ いぬ たく ぎょう');   // ひらがなは末尾で照合（「人がたくさん」など）
+var PR_PER_SUF = '員師者長任頭事家官医屋店社局署所院園館会係方族';
+var PR_HON_NEXT = PR_RP.concat(prWords('ち み じ な'));         // 敬称のあとに続いてよいかな（「さまざま」「たくさんいる」を除くため）
+var rePer = new RegExp('(['+PR_KJ+']{1,5}|[\\u30A1-\\u30FA\\u30FC]{2,8}|[\\u3041-\\u3096]{2,5}|[A-Za-z]{2,12})[ \\t]?(さん|くん|ちゃん|君|先生|せんせい|様|さま|氏)','g');
+function prPersonHits(A){
+  var out=[], m; rePer.lastIndex=0;
+  while((m=rePer.exec(A))){
+    var s=m.index, run=m[1], hon=m[2], pc=A.charAt(s-1), c0=run.charAt(0);
+    rePer.lastIndex=s+1;
+    var cls = prIsKJ(c0)?'k' : prIsKata(c0)?'K' : prIsHira(c0)?'h' : 'a';
+    if((cls==='k' && prIsKJ(pc)) || (cls==='K' && prIsKata(pc)) || (cls==='a' && /[A-Za-z0-9]/.test(pc))) continue;   // もっと長い語の一部
+    if(cls==='h' && prIsHira(pc) && PR_LP.indexOf(pc)<0) continue;
+    if(cls==='k' && run.length===1 && !/^(さん|くん|ちゃん|君)$/.test(hon)) continue;     // 「お客様」「お陰様」など
+    var e=s+m[0].length;
+    if(prIsHira(A.charAt(e)) && !PR_HON_NEXT.some(function(w){ return A.substr(e,w.length)===w; })) continue;
+    if(PR_PER_STOP.indexOf(run.toLowerCase())>=0) continue;
+    if(cls==='h' && PR_PER_HSTOP.some(function(w){ return run.slice(-w.length)===w; })) continue;
+    if(cls==='k' && PR_PER_SUF.indexOf(run.charAt(run.length-1))>=0) continue;        // 「支援員さん」「校長先生」など
+    out.push({kind:'person', start:s, end:s+m[0].length, key:prFoldK(run), hon:hon, pri:2});
+  }
+  return out;
+}
+
+/* 出席番号（保護者向けなど、番号も出さない相談文で使う） */
+function prNumberHits(A){
+  var out=[], m, re=/(?:出席)?番号[ \t]*[0-9]+|[0-9]+[ \t]*番(?=$|[のさくちはがをにともや、。,. \t\n）)」])/g;
+  while((m=re.exec(A))) out.push({kind:'number', start:m.index, end:m.index+m[0].length, pri:1});
+  return out;
+}
+
+/* 文字列を調べて、当たりを位置の順に返す。
+   opt.tokens：nameTokens() の結果／opt.ignore：{key:true}「このまま使う」とした語／opt.noNumbers：出席番号も当てる */
+function scanPII(text, opt){
+  opt = opt||{};
+  var O=String(text==null?'':text), A=prFoldA(O), F=prFoldK(O), ign=opt.ignore||{};
+  var main = prNameHits(F, opt.tokens).concat(prSchoolHits(A), prPlaceHits(A), prRoomHits(A), prContactHits(A));
+  var weak = prPersonHits(A).concat(opt.noNumbers ? prNumberHits(A) : []);
+  function keep(h){ h.text=O.slice(h.start,h.end); if(!h.key) h.key=prFoldK(h.text); return !ign[h.key]; }
+  var kept=[];
+  function take(list, cmp){
+    list.filter(keep).sort(cmp).forEach(function(h){
+      if(!kept.some(function(k){ return h.start<k.end && k.start<h.end; })) kept.push(h);
+    });
+  }
+  // 重なったら長いほうを残す（学校名の中の名前の一部などは学校名として扱う）。人名らしき書き方・番号は最後に足す
+  take(main, function(x,y){ return ((y.end-y.start)-(x.end-x.start)) || (y.pri-x.pri) || (x.start-y.start); });
+  take(weak, function(x,y){ return (y.pri-x.pri) || ((y.end-y.start)-(x.end-x.start)) || (x.start-y.start); });
+  return kept.sort(function(x,y){ return x.start-y.start; });
+}
+/* 同じ語の当たりを1行にまとめる：[{kind, key, text, hit, spans:[{start,end}]}] */
+function groupPII(hits){
+  var g=[], idx={};
+  (hits||[]).forEach(function(h){
+    var k=h.kind+'\u0000'+h.key;
+    if(idx[k]==null){ idx[k]=g.length; g.push({kind:h.kind, key:h.key, text:h.text, hit:h, spans:[]}); }
+    g[idx[k]].spans.push({start:h.start, end:h.end});
+  });
+  return g;
+}
+/* 当たりごとの直し方：[{label, value}]（value が '' なら削除）。opt.noNumbers のときは番号に置き換えない */
+function piiFixes(h, opt){
+  opt = opt||{};
+  var f=[], v;
+  if(h.kind==='name'){
+    var c = opt.noNumbers ? [] : (h.nos||[]).map(function(n){ return '番号'+n; })
+      .concat((h.pnos||[]).filter(function(n){ return (h.nos||[]).indexOf(n)<0; }).map(function(n){ return '前回の番号'+n; }));
+    if(c.length && c.length<=3) c.forEach(function(x){ f.push({label:x+'に置き換え', value:x}); });
+    else { v = opt.noNumbers ? '一部の児童' : 'ある児童'; f.push({label:'「'+v+'」に置き換え', value:v}); }
+  } else {
+    v = h.kind==='person' ? (/先生|せんせい/.test(h.hon||'') ? 'ある先生' : (opt.noNumbers ? '一部の児童' : 'ある児童'))
+      : h.kind==='school' ? '本校'
+      : h.kind==='place'  ? (/教育委員会|教委$/.test(h.text||'') ? '教育委員会' : '地域の学校')
+      : h.kind==='room'   ? '本学級'
+      : h.kind==='number' ? '一部の児童' : '';
+    if(v) f.push({label:'「'+v+'」に置き換え', value:v});
+  }
+  f.push({label:'削除', value:''});
+  return f;
+}
+/* 当たった範囲だけを置き換える（同じ文字列でも、当たっていない所は変えない） */
+function fixPII(text, spans, value){
+  var s=String(text==null?'':text);
+  (spans||[]).slice().sort(function(x,y){ return y.start-x.start; }).forEach(function(h){
+    s = s.slice(0,h.start)+value+s.slice(h.end);
+  });
+  return s;
+}
+
 function makeSample(round){
   var seed = round ? 20260731 : 20260615;
   function rnd(){ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; }
@@ -877,6 +1135,11 @@ var GSCore = {
   prescribe:prescribe,
   buildPlan:buildPlan,
   buildPrompt:buildPrompt,
+  nameTokens:nameTokens,
+  scanPII:scanPII,
+  groupPII:groupPII,
+  piiFixes:piiFixes,
+  fixPII:fixPII,
   makeSample:makeSample,
   PDF_TOL:PDF_TOL,
   PDF_GAP:PDF_GAP,

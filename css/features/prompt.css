@@ -1,1 +1,35 @@
 /* 相談文（prompt）— このファイルは担当だけが編集する。色・余白は css/app.css の変数を使う */
+
+/* 補足欄：本文の書体で、折り返して読めるように */
+.pr-lbl{display:block;margin:4px 0 5px}
+.pr-extra{font-family:var(--f-body);font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-x:hidden;min-height:3.4em}
+
+/* 本文：折り返して全体を見渡せるように（コピーの前に目で確かめるため） */
+.pr #promptOut{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
+
+/* 匿名化チェックの結果 */
+.pr-scan:empty{display:none}
+.pr-scan{margin:10px 0 14px;padding:11px 14px;border:1px solid var(--rule-soft);border-left:3px solid var(--alert);
+  border-radius:var(--r);background:var(--alert-soft);font-size:13px;color:var(--ink)}
+.pr-scan.ok{border-left-color:var(--accent);background:var(--accent-soft)}
+.pr-scan:focus{outline:2px solid var(--alert);outline-offset:2px}
+.pr-scan.ok:focus{outline-color:var(--accent)}
+.pr-scan-h{margin:0;line-height:1.7;color:var(--ink-2)}
+.pr-scan-h b{font-weight:400;color:var(--ink);margin-right:.4em}
+.pr-hits{list-style:none;margin:8px 0 0;padding:0}
+.pr-hit{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:7px 0;border-top:1px solid var(--rule-soft)}
+.pr-kind{font-size:11.5px;color:var(--ink-2);background:var(--surface);border:1px solid var(--rule-soft);border-radius:2px;padding:0 6px;white-space:nowrap}
+.pr-mark{background:var(--surface);color:var(--alert);font-family:var(--f-data);padding:0 6px;border-radius:2px;overflow-wrap:anywhere}
+.pr-n{font-size:11.5px;color:var(--ink-3)}
+.pr-acts{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.pr-acts .btn{background:var(--surface)}
+.pr-confirm{display:flex;gap:8px;align-items:baseline;margin-top:8px;padding-top:9px;border-top:1px solid var(--rule-soft);font-size:13px}
+.pr-confirm input{flex:none;accent-color:var(--alert)}
+
+/* 作る・写す */
+.pr-gen{margin:16px 0 10px}
+.pr-actions{margin-top:12px}
+
+@media (max-width:760px){
+  .pr-acts{margin-left:0;width:100%}
+}
