@@ -1,1 +1,67 @@
-/* 実践ナビ連携（activity-link）— このファイルは担当だけが編集する。色・余白は css/app.css の変数（--ink, --accent など）を使う */
+/* 実践ナビ連携（activity-link）— このファイルは担当だけが編集する。
+   色・余白は css/app.css の変数だけを使う（ダークモードは変数の側で切り替わる）。クラスは .an- で始める。 */
+
+/* ── 共通 ── */
+.an-ext{margin-left:.25em;display:inline-block;text-decoration:none;font-family:var(--f-data)}
+.an-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.an-tag{display:inline-block;font-family:var(--f-data);font-size:11px;line-height:1.55;padding:0 6px;border-radius:2px;
+  border:1px solid var(--rule);background:var(--surface);color:var(--ink-2);white-space:nowrap;margin-right:6px}
+.an-tag.an-care{border-color:color-mix(in srgb, var(--alert) 45%, var(--surface));background:var(--alert-soft);color:var(--alert)}
+
+/* ── STEP 03 のエクササイズに差し込むリンク ── */
+.an-exlink{margin:10px 0 0 24px;padding-top:8px;border-top:1px dashed var(--rule-soft)}
+.an-exrow{margin:0 0 3px;font-size:13px;line-height:1.7}
+.an-exrow a{color:var(--accent);text-underline-offset:3px;overflow-wrap:anywhere}
+.an-exrow a:hover{color:var(--deep)}
+
+/* ── パネル（#ft-activity） ── */
+.an-panel .note{margin:12px 0 4px}
+.an-filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:16px 0 2px}
+.an-filter-l{font-size:12.5px;color:var(--ink-3);margin-right:4px}
+.an-filter button{background:var(--surface);color:var(--ink-2);border:1px solid var(--rule);border-radius:var(--r);
+  padding:4px 12px;font-size:12.5px;line-height:1.5;min-height:32px}
+.an-filter button:hover{border-color:var(--accent);color:var(--ink)}
+.an-filter button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--deep);box-shadow:inset 0 0 0 1px var(--accent)}
+.an-count{margin-left:auto;font-size:12px;color:var(--ink-3);font-family:var(--f-data)}
+
+.an-cat{margin-top:22px}
+.an-cat-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding-bottom:6px;margin-bottom:10px;border-bottom:1px solid var(--rule)}
+.an-cat-h h3{margin:0;font-size:15px}
+.an-cat-d{font-size:12px;color:var(--ink-3)}
+.an-list{list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+.an-item{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere;
+  border:1px solid var(--rule-soft);border-radius:var(--r);background:var(--surface);padding:12px 14px}
+.an-title{font-size:15px;line-height:1.5;color:var(--deep);text-decoration:none}
+.an-title:hover{text-decoration:underline;text-underline-offset:3px}
+.an-catch{margin:0;font-size:12.5px;line-height:1.6;color:var(--ink-3)}
+.an-meta{margin:4px 0 0;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.an-meta .chip{margin:0}
+.an-why{margin:6px 0 0;padding-top:7px;border-top:1px dashed var(--rule-soft);font-size:12.5px;line-height:1.65;color:var(--ink-2)}
+.an-why b{font-weight:400;color:var(--ink-3);margin-right:6px}
+.an-rel{margin:0;font-size:12px;line-height:1.6;color:var(--accent)}
+.an-warn{margin:0;font-size:12px;line-height:1.6;color:var(--alert)}
+
+.an-more{margin-top:8px}
+.an-more summary{cursor:pointer;font-size:12.5px;color:var(--ink-2);padding:4px 0;width:max-content;max-width:100%}
+.an-mini{list-style:none;margin:4px 0 0;padding:0}
+.an-mini li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:5px 0;border-bottom:1px solid var(--rule-soft);font-size:13px;overflow-wrap:anywhere}
+.an-mini a{color:var(--deep)}
+.an-mini-m{font-size:12px;color:var(--ink-3)}
+
+.an-held,.an-none{margin-top:22px;padding:12px 14px;border:1px solid var(--rule-soft);border-radius:var(--r);background:var(--surface-sunk)}
+.an-held{border-left:3px solid var(--alert)}
+.an-none{border-left:3px solid var(--warn)}
+.an-held h3,.an-none h3{margin:0 0 4px;font-size:14px}
+.an-held ul{margin:4px 0 6px;padding-left:1.15em;font-size:13px;color:var(--ink-2)}
+.an-held li{margin-bottom:4px}
+.an-held-m{display:block;font-size:12px;color:var(--ink-3)}
+.an-none p{margin:4px 0 0;font-size:13px;color:var(--ink-2)}
+.an-foot,.an-empty{margin-top:16px}
+
+@media (max-width:760px){
+  .an-count{margin-left:0;flex-basis:100%}
+}
+@media print{
+  .an-filter,.an-more,.an-ext{display:none!important}
+  .an-item,.an-held,.an-none{break-inside:avoid}
+}
