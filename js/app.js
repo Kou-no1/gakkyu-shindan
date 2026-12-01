@@ -202,8 +202,7 @@ function renderDiagBody(a){
 
 function renderRx(a){
   var rx = prescribe(a), h=[];
-  var typeCls = {'SGE':'g3','SST':'g1','協同課題':'g2'};
-  h.push('<div class="card"><h2><span class="k">処方</span>この学級で使えるエクササイズ</h2>');
+  h.push('<div class="card ex-rx"><h2><span class="k">処方</span>この学級で使えるエクササイズ</h2>');
   h.push('<p class="hint">構成的グループエンカウンター（SGE）・ソーシャルスキルトレーニング（SST）・協同課題から、'
     +'該当のあった項目に対応するものを選んでいます。並び順は該当人数の多さです。</p>');
 
@@ -231,26 +230,7 @@ function renderRx(a){
   }
 
   h.push('<div class="divider"></div>');
-  rx.fit.slice(0,8).forEach(function(r){
-    var x=r.x;
-    h.push('<div class="act" data-ex="'+x.id+'"><div class="act-h"><input type="checkbox" id="rx_'+x.id+'">'
-      +'<label class="at" for="rx_'+x.id+'"><span class="chip '+(typeCls[x.type]||'')+'">'+x.type+'</span>'
-      +esc(x.name)+'<span class="chip">約'+x.min+'分</span>'
-      +(r.careful?'<span class="chip g4">慎重に</span>':'')+'</label></div>');
-    h.push('<p class="why">'+esc(x.aim)+'</p>');
-    h.push('<p class="tg" style="margin-bottom:8px"><b>対応する項目</b>'
-      + r.hit.map(function(i){ return '<span class="chip">'+i+'（'+a.fc(i)+'名）</span>'; }).join('')+'</p>');
-    h.push('<ol>');
-    x.steps.forEach(function(s){ h.push('<li>'+esc(s)+'</li>'); });
-    h.push('</ol>');
-    if(x.share && x.share.length){
-      h.push('<p class="tg"><b>シェアリングの問い</b></p><ol style="margin-top:2px">');
-      x.share.forEach(function(s){ h.push('<li>'+esc(s)+'</li>'); });
-      h.push('</ol>');
-    }
-    h.push('<p class="tg" style="color:var(--alert)"><b style="color:var(--ink-3)">注意</b>'+esc(x.caution)+'</p>');
-    h.push('</div>');
-  });
+  rx.fit.slice(0,8).forEach(function(r){ h.push(exCardHTML(a, r)); });
 
   h.push('<div class="divider"></div><h3>実施するときの約束</h3>'
     +'<ol style="font-size:13.5px;color:var(--ink-2)">'
@@ -263,6 +243,124 @@ function renderRx(a){
     +'</ol></div>');
   return h.join('');
 }
+
+/* ── エクササイズ（renderRx の補助）─────────────────
+   カード・指導案の印刷。学級の情報は人数だけを使い、氏名・出席番号は印刷しない。
+   ボタンは #planOut に1つだけ付けた受け口（exBind）で受ける。描き直しても付け直さなくてよい。 ── */
+var EX_TYPE_CLS  = {'SGE':'g3','SST':'g1','協同課題':'g2'};
+var EX_TYPE_FULL = {'SGE':'構成的グループエンカウンター（SGE）','SST':'ソーシャルスキルトレーニング（SST）','協同課題':'協同課題'};
+
+function exNetHit(a, x){
+  return (x.targets.indexOf(22)>=0 || x.targets.indexOf(23)>=0) && (a.fc(22)+a.fc(23))>0;
+}
+function exCardHTML(a, r){
+  var x=r.x, h=[];
+  h.push('<div class="act" data-ex="'+x.id+'" id="ex-'+x.id+'"><div class="act-h"><input type="checkbox" id="rx_'+x.id+'">'
+    +'<label class="at" for="rx_'+x.id+'"><span class="chip '+(EX_TYPE_CLS[x.type]||'')+'">'+x.type+'</span>'
+    +esc(x.name)+'<span class="chip">約'+x.min+'分</span>'
+    +(r.careful?'<span class="chip g4">慎重に</span>':'')+'</label></div>');
+  h.push('<p class="why">'+esc(x.aim)+'</p>');
+  if(x.skill) h.push('<p class="tg"><b>身につけるスキル</b>'+esc(x.skill)+'</p>');
+  h.push('<p class="tg" style="margin-bottom:8px"><b>対応する項目</b>'
+    + r.hit.map(function(i){ return '<span class="chip">'+i+'（'+a.fc(i)+'名）</span>'; }).join('')
+    + '<span class="ex-meta">'+esc(x.form||'')+'／自己開示 '+esc(C.OPEN_LABEL[x.open]||'')+'</span></p>');
+  h.push('<ol>');
+  x.steps.forEach(function(s){ h.push('<li>'+esc(s)+'</li>'); });
+  h.push('</ol>');
+  if(x.share && x.share.length){
+    h.push('<p class="tg"><b>'+(x.type==='SST'?'ふりかえりの問い':'シェアリングの問い')+'</b></p><ol style="margin-top:2px">');
+    x.share.forEach(function(s){ h.push('<li>'+esc(s)+'</li>'); });
+    h.push('</ol>');
+  }
+  h.push('<p class="tg" style="color:var(--alert)"><b style="color:var(--ink-3)">注意</b>'+esc(x.caution)+'</p>');
+  if(exNetHit(a, x)) h.push('<p class="ex-pre">この学級では項目22・23（ネットいじめ）に該当があります。先に実行策の「校内のいじめ対策組織に今日中に上げる」を進め、事実の確認と対応が済んでから、架空の場面で行ってください。</p>');
+  h.push('<div class="ex-tools noprint"><button type="button" class="btn ghost sm" data-ex-print="'+x.id+'">指導案を印刷</button>'
+    +'<span class="hint">A4で1〜2枚。氏名・出席番号は入りません。</span></div>');
+  h.push('</div>');
+  return h.join('');
+}
+
+/* 指導案の印刷用HTML（core の lessonPlan の中身を表にする） */
+function exPlanHTML(p){
+  var E=esc, h=[], OL=C.OPEN_LABEL;
+  h.push('<article class="ex-lp" lang="ja">');
+  h.push('<header class="ex-lp-h"><p class="ex-lp-k">学級活動　指導案　／　'+E(EX_TYPE_FULL[p.type]||p.type)+'</p>'
+    +'<h1>題材名　'+E(p.name)+'</h1>'
+    +'<table class="ex-lp-fill"><tr><th>日時</th><td>　　月　　日（　）　第　　校時</td>'
+    +'<th>学級</th><td>第　　学年　　組</td><th>指導者</th><td></td></tr></table></header>');
+
+  h.push('<section><h2>1　本時のねらい</h2>');
+  if(p.skill) h.push('<p class="ex-lp-goal">'+E(p.skill)+'ことができるようにする。</p>');
+  h.push('<p>'+E(p.aim)+'</p>');
+  h.push('<p class="ex-lp-meta">時間　約'+p.total+'分　／　形態　'+E(p.form||'—')+'　／　自己開示　レベル'+p.open+'（'+E(OL[p.open])+'）</p></section>');
+
+  h.push('<section><h2>2　この学級での根拠（Q-U）</h2>');
+  h.push('<p>回答'+p.n+'名。推定される集団の段階は「'+E(p.stage)+'」、自己開示の上限はレベル'+p.maxOpen+'（'+E(OL[p.maxOpen])+'）です。</p>');
+  if(p.evidence.length){
+    h.push('<table class="ex-lp-ev"><thead><tr><th class="n">項目</th><th>質問の内容</th><th>領域</th><th class="n">該当</th></tr></thead><tbody>');
+    p.evidence.forEach(function(e){
+      h.push('<tr><td class="n">'+e.no+'</td><td>'+E(e.text)+'</td><td>'+E(e.domain)+'</td><td class="n">'+e.count+'名</td></tr>');
+    });
+    h.push('</tbody></table>');
+  } else {
+    h.push('<p>この学級では、対応する項目に該当はありません（予防として行います）。</p>');
+  }
+  h.push('<p class="ex-lp-note">関係する領域の学級平均（全国平均）：'
+    + p.domains.map(function(d){ return E(d.name)+' '+d.mean+'点（'+d.norm+'）'+(d.rev?'※低いほど良好':''); }).join('、')
+    + '。該当は、肯定の項目では2点以下、被侵害・ネットいじめの項目では3点以上と答えた人数です。氏名・出席番号は載せていません。</p></section>');
+
+  h.push('<section><h2>3　準備物</h2><p>'+p.prep.map(function(s){ return E(s); }).join('　／　')+'</p></section>');
+
+  h.push('<section><h2>4　展開（約'+p.total+'分）</h2><table class="ex-lp-flow">'
+    +'<colgroup><col class="c-ph"><col class="c-t"><col class="c-act"><col class="c-tch"><col class="c-re"></colgroup>'
+    +'<thead><tr><th>段階</th><th>時間</th><th>主な学習活動</th><th>教師の働きかけと留意点</th><th>予想される児童の反応</th></tr></thead><tbody>');
+  var groups=[], no=0;
+  p.rows.forEach(function(r){
+    var g=groups[groups.length-1];
+    if(!g || g.phase!==r.phase){ g={phase:r.phase, rows:[]}; groups.push(g); }
+    g.rows.push(r);
+  });
+  groups.forEach(function(g){
+    var gmin = g.rows.reduce(function(s,r){ return s+r.min; }, 0);
+    var inLesson = g.phase!=='事前' && g.phase!=='事後';
+    g.rows.forEach(function(r,i){
+      h.push('<tr>');
+      if(i===0) h.push('<th scope="rowgroup" rowspan="'+g.rows.length+'" class="ex-lp-ph">'+E(g.phase)+(gmin?'<span>'+gmin+'分</span>':'')+'</th>');
+      h.push('<td class="ex-lp-t">'+(r.min?r.min+'分':'')+'</td><td>'
+        +(r.label?'<span class="ex-lp-tag">'+E(r.label)+'</span>':'')
+        +(inLesson && r.act?'<span class="ex-lp-no">'+(++no)+'</span>':'')+E(r.act)+'</td>'
+        +'<td>'+E(r.tch)+'</td><td>'+E(r.re)+'</td></tr>');
+    });
+  });
+  h.push('</tbody></table></section>');
+
+  h.push('<section><h2>5　'+E(p.shareLabel==='ふりかえりの問い'?'シェアリングの問い（ふりかえり）':'シェアリングの問い')+'</h2><ol>'
+    + p.share.map(function(s){ return '<li>'+E(s)+'</li>'; }).join('')+'</ol></section>');
+  h.push('<section><h2>6　評価の観点</h2><ul>'+p.evals.map(function(s){ return '<li>'+E(s)+'</li>'; }).join('')+'</ul></section>');
+  h.push('<section><h2>7　自己開示の上限と注意</h2><ul>'+p.safety.map(function(s){ return '<li>'+E(s)+'</li>'; }).join('')+'</ul></section>');
+  if(p.portal.length) h.push('<p class="ex-lp-ref">参考：学級づくり実践ナビ（manabitane.jp/activity-portal）のカード '+p.portal.map(function(s){ return E(s); }).join('・')+'</p>');
+  // footer 要素は app.css の印刷用ルールで隠れるので p にする
+  h.push('<p class="ex-lp-f">学級診断ノートで作成。Q-Uの集計（項目ごとの該当人数と領域の平均）から組み立てたもので、氏名・出席番号は含みません。Q-U・WEBQUは河村茂雄氏および図書文化社の著作物です。</p>');
+  h.push('</article>');
+  return h.join('');
+}
+function exPrint(id){
+  var a = state.analysis, p = a ? C.lessonPlan(a, id) : null;
+  if(!p) return;
+  var print = (window.GS && window.GS.printHTML) || printHTML;
+  print(exPlanHTML(p), '学級活動指導案_'+p.name);
+}
+
+/* #planOut に受け口を1つだけ付ける（中身を描き直しても付け直さない） */
+(function exBind(){
+  var root = $('#planOut');
+  if(!root) return;
+  root.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('[data-ex-print]') : null;
+    if(!t || !root.contains(t)) return;
+    exPrint(t.getAttribute('data-ex-print'));
+  });
+})();
 
 function renderPlan(a){ renderPlanBody(a); emit('render:plan', a); }
 function renderPlanBody(a){

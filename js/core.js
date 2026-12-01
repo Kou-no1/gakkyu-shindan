@@ -1156,6 +1156,92 @@ function prescribe(a){
   };
 }
 
+/* ── 指導案（印刷用）の中身 ─────────────────
+   画面には触れず、組み立てた中身だけを返す（HTMLにするのは app.js）。
+   学級の情報は「項目ごとの該当人数」と領域の平均だけを使う。氏名・出席番号は入れない。 ── */
+function exFrame(x, introMin, endMin){
+  var grp = exGrouped(x), sge = x.type==='SGE';
+  var intro = {phase:'導入', min:introMin||0, label:'',
+    act: sge ? 'ねらいと約束を確かめる。' : '課題とルールを知る。',
+    tch: (sge ? 'ねらいを一文で伝え、約束を3つ板書する（パスしてよい／人の話を笑わない／ここで聞いたことを外で話さない）。'
+              : '課題・ルール・時間を板書する。できばえよりも、どう話し合い、どう協力したかを見ることを先に伝える。')
+         + (grp ? '組み合わせは教師が決めて、始める前に発表する。' : ''),
+    re: grp ? '「だれと組むの？」と組み合わせを気にする声が出る。' : '「何をするの？」と見通しを確かめる声が出る。'};
+  var end = x.open>=3 ? {phase:'終末', min:endMin||0, label:'',
+    act:'問いについて、ふりかえりカードに書く。発表は求めない。',
+    tch:'問いを板書し、書く時間をとる。書いたものは集めない（本人が出したいときだけ受け取る）。最後に、教師から学級全体への感謝を短く伝えて終える。',
+    re:'書きながら、受け取ったものをもう一度読み返す児童がいる。'}
+  : {phase:'終末', min:endMin||0, label:'',
+    act:(sge ? 'シェアリング' : 'ふりかえり')+'：問いについて'+(grp ? '班' : '近くの人と')+'で話し、全体で数人が発表する。',
+    tch:'問いを板書し、感想ではなく問いに答えさせる。話したくない児童はパスでよい。「楽しかった」で止まったら「どの場面で？」と一度だけ問い返す。最後に、'
+        +(sge ? '教師が見取った具体的な場面を1つ返して終える。'
+              : '結果のよしあしではなく、誰のどんな一言や動きで'+(grp ? '班' : '学級')+'が動いたかを、教師が見取った場面から1つ返して終える。'),
+    re:'「楽しかった」「くやしかった」だけで止まる児童がいる。'};
+  return [intro, end];
+}
+
+function lessonPlan(a, x){
+  if(typeof x==='string') x = exById(x);
+  if(!x || !a) return null;
+  var rx = prescribe(a);
+  var fit = x.stage<=rx.lv && x.open<=rx.maxOpen;
+  var careful = rx.soft && x.open>=2;
+
+  var evidence = x.targets.filter(function(i){ return a.fc(i)>0; })
+    .sort(function(p,q){ return a.fc(q)-a.fc(p) || p-q; })
+    .map(function(i){ var d=domainOf(i); return {no:i, text:ITEMS[i-1], domain:d.name, count:a.fc(i), rev:!!d.rev}; });
+  var seen={}, domains=[];
+  x.targets.forEach(function(i){
+    var d=domainOf(i); if(seen[d.key]) return; seen[d.key]=1;
+    domains.push({key:d.key, name:d.name, mean:r1(a.means[d.key]), norm:r1(a.norms[d.key]), max:d.max, rev:!!d.rev});
+  });
+
+  var rows=[], fl=x.flow||[];
+  if(x.type==='SST'){
+    x.steps.forEach(function(s,i){
+      var m=/^【(.+?)】\s*/.exec(s), f=fl[i]||[0,'',''], last=x.steps.length-1;
+      rows.push({phase:f[3]||(i===0 ? '導入' : (i===last ? '終末' : '展開')), min:f[0]||0,
+                 label:m ? m[1] : '', act:f[1]||'', tch:m ? s.slice(m[0].length) : s, re:f[2]||''});
+    });
+  } else {
+    var fr = exFrame(x, (fl[0]||[0])[0], (fl[fl.length-1]||[0])[0]);
+    rows.push(fr[0]);
+    x.steps.forEach(function(s,i){
+      var f=fl[i+1]||[0,'',''];
+      rows.push({phase:f[3]||'展開', min:f[0]||0, label:'', act:f[1]||'', tch:s, re:f[2]||''});
+    });
+    rows.push(fr[1]);
+  }
+  var ord={'事前':0,'導入':1,'展開':2,'終末':3,'事後':4};
+  rows = rows.map(function(r,i){ return {r:r, i:i}; })
+             .sort(function(p,q){ return (ord[p.r.phase]-ord[q.r.phase]) || (p.i-q.i); })
+             .map(function(o){ return o.r; });
+  var total = rows.reduce(function(s,r){ return s+r.min; }, 0);
+
+  var safety=[];
+  safety.push('この学級の自己開示の上限はレベル'+rx.maxOpen+'（'+OPEN_LABEL[rx.maxOpen]+'）、本時で求める自己開示はレベル'+x.open+'（'+OPEN_LABEL[x.open]+'）です。');
+  if(!fit) safety.push('この学級の今の状態では「今は見送るもの」に入ります。段階が上がり、被侵害得点と不満足群が下がってから実施してください。');
+  if(careful) safety.push('侵害行為認知群と不満足群が多い学級です。組み合わせは必ず教師が決め、被害を訴えている児童と加害の可能性がある児童を同じ組にしないでください。');
+  var net = (x.targets.indexOf(22)>=0 || x.targets.indexOf(23)>=0) && (a.fc(22)+a.fc(23))>0;
+  if(net) safety.push('この学級では項目22・23（ネットいじめ）に該当があります。実施の前に、校内のいじめ対策組織での事実確認と対応を済ませてください。題材が実際の事案と重なると、被害を受けた児童は自分のことだと気づきます。');
+  else if(a.concerns && a.concerns.some(function(c){ return c.lv===3; }))
+    safety.push('この学級には、担任一人の工夫の範囲を超える水準の回答があります。エクササイズは、校内の組織での対応（実行策の PHASE 0）が動き出してから行ってください。');
+  safety.push(x.caution);
+  safety.push(x.type==='SST'
+    ? '返しでは直すところを言わせず、よかった点だけを具体的に言わせます。直すところは教師が個別に伝えます。'
+    : '「パスしてよい」を、始める前に言葉にしてください。一度でも強制すると、次から本音が出なくなります。');
+
+  return {
+    id:x.id, name:x.name, type:x.type, min:x.min, total:total, form:x.form||'', skill:x.skill||'', aim:x.aim,
+    portal:(x.portal||[]).slice(),
+    n:a.n, stage:a.stage, lv:rx.lv, stageName:STAGE_LABEL[rx.lv], maxOpen:rx.maxOpen, open:x.open,
+    fit:fit, careful:careful,
+    evidence:evidence, domains:domains, prep:(x.prep||[]).slice(), rows:rows,
+    share:(x.share||[]).slice(), shareLabel:(x.type==='SST' ? 'ふりかえりの問い' : 'シェアリングの問い'),
+    evals:(x.evals||[]).slice(), safety:safety
+  };
+}
+
 function buildPlan(a){
   var out=[];
   PHASES.forEach(function(ph){
@@ -1386,6 +1472,7 @@ var GSCore = {
   exById:exById,
   stageLevel:stageLevel,
   prescribe:prescribe,
+  lessonPlan:lessonPlan,
   buildPlan:buildPlan,
   buildPrompt:buildPrompt,
   makeSample:makeSample,
