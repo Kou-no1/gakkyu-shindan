@@ -236,6 +236,16 @@ tbody tr:hover{background:#F7F8F5}
 .movers li{margin-bottom:4px}
 @media (max-width:760px){ .movers{grid-template-columns:1fr} }
 
+/* 入力欄（1回目・2回目それぞれが独立したドロップ先） */
+.feed{border:1px dashed var(--rule);border-radius:var(--r);padding:12px 14px 10px;margin-bottom:12px;background:var(--surface);transition:border-color .12s,background .12s}
+.feed.over{border-color:var(--accent);border-style:solid;background:var(--accent-soft)}
+.feed-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.feed-h label{font-size:14px}
+.feed-h .btn{margin-left:auto}
+.feed-no{font-family:var(--f-data);font-size:11.5px;background:var(--deep);color:#fff;padding:1px 8px;border-radius:2px}
+#feedPrev .feed-no{background:var(--ink-3)}
+.feed-msg:empty{display:none}
+
 .empty{text-align:center;padding:60px 20px;color:var(--ink-3);font-size:14px}
 footer{border-top:1px solid var(--rule);padding:24px 0 40px;font-size:12.5px;color:var(--ink-3)}
 
@@ -293,14 +303,6 @@ footer{border-top:1px solid var(--rule);padding:24px 0 40px;font-size:12.5px;col
   <div class="card">
     <h2><span class="k">STEP 01</span>帳票を貼り付ける</h2>
     <p class="hint">WEBQUの全体表をExcelで開き、児童の行だけを選んでコピー→下の枠に貼り付けてください。1行に1人。氏名の列は含めても構いません（画面表示だけに使い、相談文には入りません）。小計の「計」列は入っていても自動で読み飛ばします。</p>
-    <div id="pdfZone" style="border:1px dashed var(--rule);border-radius:var(--r);padding:16px 18px;margin:14px 0 4px;background:var(--surface)">
-      <div class="row">
-        <button type="button" class="btn ghost sm" id="btnPdf">PDFの全体表を読み込む</button>
-        <input type="file" id="pdfFile" accept="application/pdf" style="display:none">
-        <span class="hint">またはこの枠にPDFをドロップ。読み取った結果は下の枠にタブ区切りで入るので、目で確かめてから診断できます。</span>
-      </div>
-      <div id="pdfMsg"></div>
-    </div>
     <div class="row" id="modeRow" style="margin:14px 0 4px">
       <span class="hint">読み取り方</span>
       <label style="margin-right:14px"><input type="radio" name="mode" value="one" checked> 1回分を診る</label>
@@ -311,13 +313,30 @@ footer{border-top:1px solid var(--rule);padding:24px 0 40px;font-size:12.5px;col
       <button type="button" class="btn ghost sm" id="btnClear">消す</button>
       <span class="hint" id="parseHint"></span>
     </div>
-    <label id="lblRaw" for="raw" style="display:block;margin-bottom:5px">帳票データ</label>
-    <textarea id="raw" rows="12" spellcheck="false" placeholder="1&#9;新井○○&#9;非承認&#9;3&#9;3&#9;3&#9;9&#9;4&#9;4&#9;4&#9;12&#9; …（39項目ぶんの1〜4の数字）"></textarea>
-    <div id="prevBox" style="display:none;margin-top:16px">
-      <label for="rawPrev" style="display:block;margin-bottom:5px">前回（1回目）の帳票</label>
-      <textarea id="rawPrev" rows="8" spellcheck="false" placeholder="前回のアンケート結果を、同じ形式で貼り付けてください。"></textarea>
-      <p class="hint" style="margin-top:6px">出席番号で突き合わせます。番号が変わっている場合や、転入・転出があった児童は比較の対象から外し、別に一覧で出します。</p>
+    <p class="hint" style="margin:0 0 12px">PDFの全体表は、各欄の「PDFを読み込む」ボタンか、欄へのドロップで読み込めます。読み込み先はボタンを押した欄・ドロップした欄に固定されます。読み取った結果はタブ区切りで入るので、目で確かめてから診断してください。</p>
+    <input type="file" id="pdfFile" accept="application/pdf" style="display:none">
+
+    <div class="feed" id="feedPrev" data-target="rawPrev" style="display:none">
+      <div class="feed-h">
+        <span class="feed-no">1回目</span>
+        <label for="rawPrev">前回の帳票</label>
+        <button type="button" class="btn ghost sm" data-pdf="rawPrev">前回のPDFを読み込む</button>
+      </div>
+      <textarea id="rawPrev" rows="8" spellcheck="false" placeholder="前回のアンケート結果を貼り付けるか、PDFをこの欄にドロップしてください。"></textarea>
+      <div class="feed-msg" id="msg-rawPrev"></div>
     </div>
+
+    <div class="feed" id="feedRaw" data-target="raw">
+      <div class="feed-h">
+        <span class="feed-no" id="noRaw" style="display:none">2回目</span>
+        <label id="lblRaw" for="raw">帳票データ</label>
+        <button type="button" class="btn ghost sm" data-pdf="raw" id="btnPdfRaw">PDFを読み込む</button>
+      </div>
+      <textarea id="raw" rows="12" spellcheck="false" placeholder="1&#9;新井○○&#9;非承認&#9;3&#9;3&#9;3&#9;9&#9;4&#9;4&#9;4&#9;12&#9; …（39項目ぶんの1〜4の数字）"></textarea>
+      <div class="feed-msg" id="msg-raw"></div>
+    </div>
+
+    <p class="hint" id="prevBox" style="display:none;margin-top:6px">出席番号で突き合わせます。番号が変わっている場合や、転入・転出があった児童は比較の対象から外し、別に一覧で出します。</p>
     <div class="row" style="margin-top:14px">
       <button type="button" class="btn" id="btnRead">読み取って診断する</button>
     </div>
@@ -1531,7 +1550,10 @@ $$('input[name=mode]').forEach(function(r){
   r.addEventListener('change', function(){
     var two = currentMode()==='two';
     $('#prevBox').style.display = two ? 'block' : 'none';
-    $('#lblRaw').textContent = two ? '今回（2回目）の帳票' : '帳票データ';
+    $('#feedPrev').style.display = two ? 'block' : 'none';
+    $('#noRaw').style.display = two ? 'inline-block' : 'none';
+    $('#lblRaw').textContent = two ? '今回の帳票' : '帳票データ';
+    $('#btnPdfRaw').textContent = two ? '今回のPDFを読み込む' : 'PDFを読み込む';
   });
 });
 
@@ -1595,7 +1617,10 @@ function exportTsv(withName){
 function msg(t, ok){
   $('#parseMsg').innerHTML = '<div class="flash '+(ok?'ok':'bad')+'">'+esc(t)+'</div>';
 }
-$('#btnClear').addEventListener('click', function(){ $('#raw').value=''; $('#parseMsg').innerHTML=''; });
+$('#btnClear').addEventListener('click', function(){
+  $('#raw').value=''; $('#rawPrev').value='';
+  $('#parseMsg').innerHTML=''; $('#msg-raw').innerHTML=''; $('#msg-rawPrev').innerHTML='';
+});
 
 /* ══ 11. 見本データ（架空・自動生成） ══ */
 $('#btnSample').addEventListener('click', function(){
@@ -1682,7 +1707,11 @@ function pdfToTsv(items){
   return out;
 }
 function readPdf(file, target){
-  var box = $('#pdfMsg');
+  var box = $('#msg-'+target.id);
+  if(file.type && file.type!=='application/pdf' && !/\.pdf$/i.test(file.name||'')){
+    box.innerHTML = '<div class="flash bad">PDFではないファイルです（'+esc(file.name||'')+'）。全体表のPDFを選んでください。</div>';
+    return;
+  }
   box.innerHTML = '<div class="flash ok">読み取っています…</div>';
   var fr = new FileReader();
   fr.onload = function(){
@@ -1709,8 +1738,9 @@ function readPdf(file, target){
         return;
       }
       target.value = lines.join('\n');
-      box.innerHTML = '<div class="flash ok">'+lines.length+'行を読み取り、'
-        +(target.id==='rawPrev'?'前回':'今回')+'の欄に入れました。'
+      var where = target.id==='rawPrev' ? '前回（1回目）' : (currentMode()==='two' ? '今回（2回目）' : 'この');
+      box.innerHTML = '<div class="flash ok">「'+esc(file.name||'PDF')+'」から'+lines.length+'行を読み取り、'
+        +where+'の欄に入れました。'
         +'出席番号は帳票に文字として入っていないため、表の並び順をそのまま番号としています。'
         +'名簿順でない場合は、番号の列を直してから診断してください。</div>';
     }).catch(function(e){
@@ -1724,19 +1754,40 @@ function readPdf(file, target){
   fr.readAsArrayBuffer(file);
 }
 (function(){
-  var zone=$('#pdfZone'), inp=$('#pdfFile');
-  function target(){ return (currentMode()==='two' && document.activeElement===$('#rawPrev')) ? $('#rawPrev') : $('#raw'); }
-  $('#btnPdf').addEventListener('click', function(){ inp.click(); });
-  inp.addEventListener('change', function(){ if(inp.files[0]) readPdf(inp.files[0], target()); inp.value=''; });
-  ['dragenter','dragover'].forEach(function(ev){
-    zone.addEventListener(ev, function(e){ e.preventDefault(); zone.style.borderColor='var(--accent)'; });
+  /* 読み込み先は「押したボタン」「ドロップした欄」で決める。
+     フォーカス位置で推測すると、ボタンを押した時点でフォーカスがボタンに移るため
+     常に今回の欄に入ってしまう（以前の不具合）。 */
+  var inp = $('#pdfFile'), pending = null;
+
+  $$('[data-pdf]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      pending = btn.getAttribute('data-pdf');
+      inp.click();
+    });
   });
-  ['dragleave','drop'].forEach(function(ev){
-    zone.addEventListener(ev, function(e){ e.preventDefault(); zone.style.borderColor='var(--rule)'; });
+  inp.addEventListener('change', function(){
+    var f = inp.files[0], id = pending;
+    inp.value = ''; pending = null;
+    if(f && id) readPdf(f, $('#'+id));
   });
-  zone.addEventListener('drop', function(e){
-    var f = e.dataTransfer && e.dataTransfer.files[0];
-    if(f) readPdf(f, target());
+
+  $$('.feed').forEach(function(zone){
+    var depth = 0;
+    zone.addEventListener('dragenter', function(e){ e.preventDefault(); depth++; zone.classList.add('over'); });
+    zone.addEventListener('dragover',  function(e){ e.preventDefault(); });
+    zone.addEventListener('dragleave', function(){ if(--depth<=0){ depth=0; zone.classList.remove('over'); } });
+    zone.addEventListener('drop', function(e){
+      e.preventDefault(); depth=0; zone.classList.remove('over');
+      var f = e.dataTransfer && e.dataTransfer.files[0];
+      if(f) readPdf(f, $('#'+zone.getAttribute('data-target')));
+    });
+  });
+
+  /* 欄の外に落としたPDFをブラウザが開いてしまわないようにする */
+  ['dragover','drop'].forEach(function(ev){
+    window.addEventListener(ev, function(e){
+      if(!e.target.closest || !e.target.closest('.feed')) e.preventDefault();
+    });
   });
 })();
 
