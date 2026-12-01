@@ -22,6 +22,7 @@ var curNo = null;      // その出席番号（診断し直したときの探し
 var opener = null;     // 開く前にフォーカスがあった要素（閉じたらここへ戻す）
 var openerNo = null;   // その要素の data-no（描き直しで要素が入れ替わったときの戻し先）
 var jumping = false;   // STEP 03 へ移るときは、開く前の要素へ戻さない
+var spaceOn = null;    // Space を押し下げた入口（離したときに開く）
 
 /* ══ 小道具 ══ */
 function sameNo(x, y){
@@ -333,7 +334,58 @@ function reveal(el){
   if(el.hidden) el.hidden = false;   // 絞り込みの作りが変わったときの最後の手段
 }
 
+/* ══ 入口：STEP 02 の [data-no]（所見カード・全員の得点表の行・前回比較のリスト） ══ */
+function decorate(){
+  GS.$$('#diagOut [data-no]').forEach(function(el){
+    if(!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-haspopup', 'dialog');
+    el.setAttribute('aria-label', '番号'+el.getAttribute('data-no')+'の個人カルテを開く');
+    el.classList.add('pc-open');
+  });
+}
+function entryOf(e){
+  var t = e.target, el = t && t.closest ? t.closest('#diagOut [data-no]') : null;
+  if(!el) return null;
+  // 中にボタンやリンクなどがあれば、その操作はそのまま通す
+  var c = t.closest('a[href],button,input,select,textarea,label,summary,[contenteditable],[role="button"],[role="link"],[tabindex]');
+  return (c && c !== el && el.contains(c)) ? null : el;
+}
+document.addEventListener('click', function(e){
+  if(e.defaultPrevented || e.button !== 0) return;
+  var el = entryOf(e);
+  if(!el) return;
+  var sel = window.getSelection ? window.getSelection() : null;
+  if(sel && !sel.isCollapsed && String(sel).trim() && el.contains(sel.anchorNode)) return;   // 文字を選んでいるときは開かない
+  open(el.getAttribute('data-no'));
+});
+/* Enter は押したとき、Space は離したときに開く（ボタンと同じ） */
+document.addEventListener('keydown', function(e){
+  var el = e.target;
+  if(!el || !el.classList || !el.classList.contains('pc-open') || !el.closest('#diagOut')) return;
+  if(e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+  if(e.key === 'Enter'){ e.preventDefault(); open(el.getAttribute('data-no')); }
+  else if(e.key === ' '){ e.preventDefault(); spaceOn = el; }
+});
+document.addEventListener('keyup', function(e){
+  if(e.key !== ' ') return;
+  var el = spaceOn; spaceOn = null;
+  if(el && e.target === el) open(el.getAttribute('data-no'));
+});
+/* ほかの機能が STEP 02 の一部を描き直しても、入口が消えないようにする */
+(function(){
+  var root = document.getElementById('diagOut');
+  if(!root || !window.MutationObserver) return;
+  var queued = false;
+  new MutationObserver(function(){
+    if(queued) return;
+    queued = true;
+    requestAnimationFrame(function(){ queued = false; decorate(); });
+  }).observe(root, {childList:true, subtree:true});
+})();
+
 /* ══ 受け口 ══ */
+GS.on('render:diag', decorate);
 GS.on('pupil:open', function(no){ open(no); });
 GS.on('analyzed', function(a){
   // 開いたまま診断し直されたら、同じ番号を描き直す（いなければ閉じる）
