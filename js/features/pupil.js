@@ -1,9 +1,345 @@
 /* 個人カルテ（pupil）
    差し込み口：#ft-pupil（ページ末尾。重ねて表示）
-   本体とのやり取りは window.GS だけを使う（README の「機能の足し方」）。 */
+   本体とのやり取りは window.GS だけを使う（README の「機能の足し方」）。
+
+   開き方：GS.emit('pupil:open', 出席番号)
+   約束　：通信しない・保存しない。氏名は画面の中だけで使う。
+   　　　　利用者由来の文字列は GS.esc() を通してから innerHTML に入れる。 */
 (function(){
 'use strict';
 var GS = window.GS;
 if(!GS) return;
+
+var esc = GS.esc, r1 = GS.r1;
+var LV_NAME  = {3:'至急', 2:'要確認', 1:'気に留める'};
+var LV_CLS   = {3:'g4', 2:'g2', 1:'g1'};
+var TYPE_CLS = {'SGE':'g3', 'SST':'g1', '協同課題':'g2'};   // STEP 03 の処方と同じ色分け
+var EX_FIRST = 6;      // 関係するエクササイズを最初に見せる件数（残りは「ほかに◯件」に畳む）
+
+var dlg = null, ui = {};
+var cur = -1;          // 表示中の児童（a.pupils の添字）
+var curNo = null;      // その出席番号（診断し直したときの探し直し用）
+var opener = null;     // 開く前にフォーカスがあった要素（閉じたらここへ戻す）
+var openerNo = null;   // その要素の data-no（描き直しで要素が入れ替わったときの戻し先）
+var jumping = false;   // STEP 03 へ移るときは、開く前の要素へ戻さない
+
+/* ══ 小道具 ══ */
+function sameNo(x, y){
+  x = String(x == null ? '' : x).trim(); y = String(y == null ? '' : y).trim();
+  if(x === '' || y === '') return false;
+  return x === y || (/^\d+$/.test(x) && /^\d+$/.test(y) && +x === +y);
+}
+function samePupil(x, p){ return x === p || (!!x && sameNo(x.no, p.no) && (x.name||'') === (p.name||'')); }
+function indexOfNo(a, no){
+  for(var i=0; i<a.pupils.length; i++) if(sameNo(a.pupils[i].no, no)) return i;
+  return -1;
+}
+function concernOf(a, p){ return (a.concerns||[]).filter(function(c){ return samePupil(c.p, p); })[0] || null; }
+function pairOf(a, p){
+  if(!a.cmp || !GS.state || !GS.state.prev) return null;
+  return a.cmp.pairs.filter(function(x){ return samePupil(x.b, p); })[0] || null;
+}
+function isRev(i){ return i >= GS.REV_FROM && i <= GS.REV_TO; }
+function gcls(g){ return GS.GROUP_CLS[g] || ''; }
+function pct(v, max){ return Math.max(0, Math.min(100, v/max*100)).toFixed(1); }
+function num(v){ return typeof v === 'number' && isFinite(v); }
+function delta(v, rev){
+  var cls = v === 0 ? 'flat' : ((rev ? v < 0 : v > 0) ? 'up' : 'down');
+  return '<span class="delta '+cls+'">'+(v > 0 ? '+' : '')+v+'</span>';
+}
+function moveText(pg, cg){
+  if(pg === '不満足群' && cg === '不満足群') return '2回続けて不満足群';
+  if(pg === cg) return '変わらず';
+  var d = (GS.GROUP_RANK[cg]||0) - (GS.GROUP_RANK[pg]||0);
+  return d > 0 ? '良い方へ移動' : (d < 0 ? '悪い方へ移動' : '');
+}
+function reduceMotion(){ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+function shown(el){ return !!(el && el.isConnected && el.getClientRects().length); }
+
+/* この児童が対象に入っている実行策（buildPlan の target） */
+function plansFor(a, p){
+  var out = [];
+  GS.buildPlan(a).forEach(function(g){
+    g.items.forEach(function(it){
+      if((it.target||[]).some(function(t){ return samePupil(t, p); })) out.push({phase:g.phase, it:it});
+    });
+  });
+  return out;
+}
+/* 処方（prescribe(a).fit）のうち、対応する項目がこの児童の該当項目と重なるもの */
+function exercisesFor(a, p){
+  return GS.prescribe(a).fit.map(function(r, k){
+    return {r:r, k:k, mine:r.hit.filter(function(i){ return GS.isFlag(i, p.v[i-1]); })};
+  }).filter(function(e){ return e.mine.length; })
+    .sort(function(x, y){ return (y.mine.length - x.mine.length) || (x.k - y.k); });
+}
+/* STEP 03 の行き先（[data-act] / [data-ex]） */
+function target(kind, id){
+  var sel = '[data-'+kind+'="'+(window.CSS && CSS.escape ? CSS.escape(String(id)) : String(id))+'"]';
+  return document.querySelector('#s2 '+sel) || document.querySelector(sel);
+}
+
+/* ══ 中身 ══ */
+function summaryHtml(a, p){
+  var c = concernOf(a, p), x = pairOf(a, p), h = [], notes = [];
+  h.push('<section class="pc-sec" aria-labelledby="pc-h-sum"><div class="pc-tags">'
+    + '<span class="chip '+gcls(p.group)+'">'+esc(p.group)+'</span>'
+    + (c ? '<span class="chip '+LV_CLS[c.lv]+'">'+LV_NAME[c.lv]+'</span>' : '')
+    + '<span class="chip">学校生活意欲 '+esc(p.s.will)+'／36</span>'
+    + '<span class="chip">対人スキル '+esc(p.s.skill)+'／64</span></div>');
+  if(p.est) notes.push('4群は承認・被侵害の得点から推定。');
+  if(x){
+    var mv = moveText(x.a.group, p.group);
+    notes.push('前回 '+esc(x.a.group)+' → 今回 '+esc(p.group)+(mv ? '（'+mv+'）' : '')+'。');
+  }
+  if(notes.length) h.push('<p class="hint">'+notes.join('')+'</p>');
+  h.push('<h3 id="pc-h-sum">所見</h3>');
+  if(!c) h.push('<p class="hint">機械的な基準による所見はない。</p>');
+  else {
+    h.push('<ul class="pc-find">');
+    c.findings.forEach(function(f){
+      h.push('<li><span class="chip '+LV_CLS[f.lv]+'">'+LV_NAME[f.lv]+'</span><span>'+esc(f.t)+'</span></li>');
+    });
+    h.push('</ul>');
+  }
+  h.push('</section>');
+  return h.join('');
+}
+
+function domainsHtml(a, p){
+  var h = ['<section class="pc-sec" aria-labelledby="pc-h-dom"><h3 id="pc-h-dom">8領域の得点</h3>'];
+  h.push('<div class="pc-legend" aria-hidden="true">'
+    + '<span><i class="pc-lg-bar"></i><i class="pc-lg-bar rev"></i>本人</span>'
+    + '<span><i class="pc-lg-avg"></i>学級平均</span>'
+    + '<span><i class="pc-lg-nat"></i>全国平均</span></div><ul class="pc-doms">');
+  GS.DOMAINS.forEach(function(d){
+    var v = p.s[d.key], m = a.means[d.key], n = a.norms[d.key];
+    h.push('<li class="pc-dom'+(d.rev ? ' rev' : '')+'">'
+      + '<span class="pc-dom-n">'+esc(d.name)+(d.rev ? '<small>低いほど良い</small>' : '')+'</span>'
+      + '<span class="pc-trk" aria-hidden="true"><i class="pc-bar" style="width:'+pct(v, d.max)+'%"></i>'
+      + (num(n) ? '<i class="pc-nat" style="left:'+pct(n, d.max)+'%"></i>' : '')
+      + '<i class="pc-avg" style="left:'+pct(m, d.max)+'%"></i></span>'
+      + '<span class="pc-dom-v"><b>'+esc(v)+'</b>／'+d.max+'</span>'
+      + '<span class="pc-dom-s">学級 '+r1(m)+'・全国 '+(num(n) ? r1(n) : '—')+'</span></li>');
+  });
+  h.push('</ul>');
+  function tot(key, name, max){
+    var n = a.norms[key];
+    return name+' '+esc(p.s[key])+'／'+max+'（学級 '+r1(a.means[key])+(num(n) ? '・全国 '+r1(n) : '')+'）';
+  }
+  h.push('<p class="hint pc-tot">'+tot('will', '学校生活意欲', 36)+'　'+tot('skill', '対人スキル', 64)+'</p>'
+    + '<p class="hint">被侵害得点とネットいじめは、低いほど良い。</p></section>');
+  return h.join('');
+}
+
+function compareHtml(a, p){
+  if(!a.cmp || !GS.state || !GS.state.prev) return '';
+  var x = pairOf(a, p), h = ['<section class="pc-sec" aria-labelledby="pc-h-cmp"><h3 id="pc-h-cmp">前回との比較</h3>'];
+  if(!x){
+    h.push('<p class="hint">前回の帳票に番号'+esc(p.no)+'がないため、比べられない（今回のみ在籍）。</p></section>');
+    return h.join('');
+  }
+  var pp = x.a, mv = moveText(pp.group, p.group);
+  h.push('<p class="pc-move"><span class="chip '+gcls(pp.group)+'">前回 '+esc(pp.group)+'</span>→'
+    + '<span class="chip '+gcls(p.group)+'">今回 '+esc(p.group)+'</span>'
+    + (mv ? '<span class="pc-mv'+(mv === '2回続けて不満足群' ? ' pc-stay' : '')+'">'+mv+'</span>' : '')+'</p>');
+  if(x.lossText) h.push('<p class="hint">悪い方に動いた点：'+esc(x.lossText)+'</p>');
+  if(x.gainText) h.push('<p class="hint">良い方に動いた点：'+esc(x.gainText)+'</p>');
+  h.push('<table class="pc-cmp"><thead><tr><th>領域</th><th class="n">前回</th><th class="n">今回</th><th class="n">差</th></tr></thead><tbody>');
+  GS.DOMAINS.concat([{key:'will', name:'学校生活意欲'}, {key:'skill', name:'対人スキル'}]).forEach(function(d){
+    h.push('<tr><td>'+esc(d.name)+(d.rev ? ' <small>低いほど良い</small>' : '')+'</td>'
+      + '<td class="n">'+esc(pp.s[d.key])+'</td><td class="n">'+esc(p.s[d.key])+'</td>'
+      + '<td class="n">'+delta(p.s[d.key] - pp.s[d.key], !!d.rev)+'</td></tr>');
+  });
+  h.push('</tbody></table><p class="hint">差の緑は良い方向、赤は悪い方向（被侵害・ネットいじめは減ると良い方向）。</p></section>');
+  return h.join('');
+}
+
+function goBtn(kind, id, name){
+  if(!target(kind, id)) return '<span class="hint pc-go-none">STEP 03 の一覧にない</span>';
+  return '<button type="button" class="pc-go" data-pc-go="'+kind+'" data-pc-id="'+esc(id)+'"'
+    + ' aria-label="「'+esc(name)+'」を STEP 03 で見る">STEP 03 で見る</button>';
+}
+function actionsHtml(a, p){
+  var plans = plansFor(a, p), exs = exercisesFor(a, p), h = [];
+  h.push('<section class="pc-sec" aria-labelledby="pc-h-act"><h3 id="pc-h-act">この児童に関係する手立て</h3>');
+  h.push('<h4 class="pc-sub">実行策<small>STEP 03 の施策のうち、対象にこの児童が入っているもの</small></h4>');
+  if(!plans.length) h.push('<p class="hint">対象に入っている実行策はない。</p>');
+  else {
+    h.push('<ul class="pc-acts">');
+    plans.forEach(function(x){
+      h.push('<li><span class="pc-ph">PHASE '+x.phase.id+'・'+esc(x.phase.when)+'</span>'
+        + '<span class="pc-at">'+esc(x.it.t)+'</span>'
+        + (x.it.targetLabel && x.it.targetLabel !== '対象' ? '<span class="chip">'+esc(x.it.targetLabel)+'</span>' : '')
+        + goBtn('act', x.it.id, x.it.t)+'</li>');
+    });
+    h.push('</ul>');
+  }
+  h.push('<h4 class="pc-sub">エクササイズ<small>STEP 03 の処方のうち、この児童が該当した項目に対応するもの</small></h4>');
+  if(!exs.length) h.push('<p class="hint">該当した項目に対応するエクササイズはない。</p>');
+  else {
+    // 該当項目が多い児童ではほぼ全件が重なるので、重なりの多い順に先頭だけ見せ、残りは畳む
+    var li = function(e){
+      var x = e.r.x;
+      return '<li><span class="chip '+(TYPE_CLS[x.type]||'')+'">'+esc(x.type)+'</span>'
+        + '<span class="pc-at">'+esc(x.name)+'</span>'
+        + '<span class="pc-hitno">項目 '+e.mine.join('・')+'</span>'
+        + (e.r.careful ? '<span class="chip g4">慎重に</span>' : '')
+        + goBtn('ex', x.id, x.name)+'</li>';
+    };
+    h.push('<ul class="pc-acts">'+exs.slice(0, EX_FIRST).map(li).join('')+'</ul>');
+    if(exs.length > EX_FIRST){
+      h.push('<details class="pc-more"><summary>ほかに'+(exs.length - EX_FIRST)+'件</summary>'
+        + '<ul class="pc-acts">'+exs.slice(EX_FIRST).map(li).join('')+'</ul></details>');
+    }
+  }
+  h.push('</section>');
+  return h.join('');
+}
+
+function itemsHtml(a, p){
+  var x = pairOf(a, p), pv = x ? x.a.v : null, h = [];
+  h.push('<section class="pc-sec" aria-labelledby="pc-h-it"><h3 id="pc-h-it">39項目の素点</h3>'
+    + '<p class="hint">素点は1〜4。<span class="pc-mk"><span aria-hidden="true">▲</span>該当</span>は、'
+    + '肯定項目が2点以下、逆転項目（16〜23）が3点以上（STEP 02 と同じ基準）。'
+    + '「学級で該当」は同じ項目に該当した人数'+(pv ? '、「前回」は前回の素点' : '')+'。</p>');
+  GS.DOMAINS.forEach(function(d){
+    h.push('<div class="pc-grp"><h4>'+esc(d.name)+'<span class="pc-sc">'+esc(p.s[d.key])+'／'+d.max+'</span>'
+      + (d.rev ? '<small>逆転項目。低いほど良い</small>' : '')+'</h4><ul class="pc-items">');
+    for(var i=d.from; i<=d.to; i++){
+      var v = p.v[i-1], hit = GS.isFlag(i, v);
+      var was = pv ? pv[i-1] : null, wasHit = pv ? GS.isFlag(i, was) : hit;
+      h.push('<li class="pc-it'+(hit ? ' hit' : '')+'">'
+        + '<span class="pc-it-no">'+i+'</span>'
+        + '<span class="pc-it-tx">'+esc(GS.ITEMS[i-1])+'</span>'
+        + '<span class="pc-it-v"><span class="sr">素点</span>'+esc(v)+'</span>'
+        + '<span class="pc-it-mt">'
+        + (hit ? '<span class="pc-mk"><span aria-hidden="true">▲</span>該当</span>' : '')
+        + (isRev(i) ? '<span class="pc-rv">逆転</span>' : '')
+        + '<span>学級で該当 '+a.fc(i)+'名</span>'
+        + (pv ? '<span>前回 '+esc(was)+(wasHit !== hit ? (hit ? '（今回から該当）' : '（前回は該当）') : '')+'</span>' : '')
+        + '</span></li>');
+    }
+    h.push('</ul></div>');
+  });
+  h.push('</section>');
+  return h.join('');
+}
+
+/* ══ ダイアログ ══ */
+function ensureDialog(){
+  if(dlg) return dlg;
+  dlg = document.createElement('dialog');
+  dlg.className = 'pc-dlg';
+  dlg.setAttribute('aria-labelledby', 'pc-title');
+  dlg.innerHTML =
+      '<div class="pc-top">'
+    +   '<h2 class="pc-title" id="pc-title" tabindex="-1"><span class="k">個人カルテ</span><span class="pc-who"></span></h2>'
+    +   '<div class="pc-nav"><button type="button" class="btn sm" data-pc-close>閉じる</button></div>'
+    + '</div>'
+    + '<div class="pc-body"></div>'
+    + '<div class="pc-foot"><div class="pc-foot-row"><span class="hint pc-keys">Esc で閉じる</span></div></div>';
+  (document.getElementById('ft-pupil') || document.body).appendChild(dlg);
+  ui.title = dlg.querySelector('#pc-title');
+  ui.who   = dlg.querySelector('.pc-who');
+  ui.body  = dlg.querySelector('.pc-body');
+  dlg.addEventListener('click', onDialogClick);
+  dlg.addEventListener('close', onClose);
+  return dlg;
+}
+
+function show(i){
+  var a = GS.analysis, p = a && a.pupils[i];
+  if(!p) return;
+  cur = i; curNo = p.no;
+  ui.who.innerHTML = '<span class="pc-no">番号 '+esc(p.no)+'</span>'+(p.name ? '<span class="pc-nm">'+esc(p.name)+'</span>' : '');
+  ui.body.innerHTML = summaryHtml(a, p) + domainsHtml(a, p) + compareHtml(a, p) + actionsHtml(a, p) + itemsHtml(a, p);
+  dlg.scrollTop = 0;
+}
+
+function open(no){
+  var a = GS.analysis;
+  if(!a || !a.pupils || !a.pupils.length) return false;
+  if(no && typeof no === 'object' && 'no' in no) no = no.no;
+  var i = indexOfNo(a, no);
+  if(i < 0) return false;
+  ensureDialog();
+  if(dlg.open){ show(i); return true; }
+  var ae = document.activeElement, host = ae && ae.closest ? ae.closest('[data-no]') : null;
+  opener = ae && ae !== document.body ? ae : null;
+  openerNo = host ? host.getAttribute('data-no') : null;
+  show(i);
+  dlg.showModal();
+  ui.title.focus();
+  return true;
+}
+
+function onClose(){
+  if(jumping){ jumping = false; opener = null; return; }
+  var el = opener; opener = null;
+  if(!shown(el) && openerNo != null){
+    // 描き直しで元の要素が消えていたら、同じ番号の同じ種類の要素へ戻す
+    var tag = el ? el.tagName : '';
+    var list = GS.$$('#diagOut [data-no]').filter(function(x){ return sameNo(x.getAttribute('data-no'), openerNo); });
+    el = list.filter(function(x){ return x.tagName === tag; })[0] || list[0] || null;
+  }
+  if(shown(el) && typeof el.focus === 'function') el.focus();
+}
+
+function onDialogClick(e){
+  if(e.target === dlg){
+    // 外側（::backdrop）を押したら閉じる。ダイアログ内のスクロールバー操作では閉じない
+    var r = dlg.getBoundingClientRect();
+    if(e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+    return;
+  }
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if(!b || !dlg.contains(b)) return;
+  if(b.hasAttribute('data-pc-close')) dlg.close();
+  else if(b.hasAttribute('data-pc-go')) jump(b.getAttribute('data-pc-go'), b.getAttribute('data-pc-id'));
+}
+
+/* STEP 03 の該当箇所へ：閉じて GS.go(2)、そのあとで要素までスクロールする */
+function jump(kind, id){
+  if(!dlg || !dlg.open) return;
+  jumping = true;
+  dlg.close();
+  GS.go(2);
+  // go() は先頭へなめらかに戻すので、次の描画のときに目的の位置へ上書きする
+  requestAnimationFrame(function(){
+    var el = target(kind, id);
+    if(!el) return;
+    if(el.hidden) reveal(el);
+    var bar = document.querySelector('.meter');
+    var off = (bar ? bar.getBoundingClientRect().height : 0) + 16;
+    window.scrollTo({top: Math.max(0, el.getBoundingClientRect().top + window.pageYOffset - off),
+                     behavior: reduceMotion() ? 'auto' : 'smooth'});
+    el.classList.remove('pc-flash'); void el.offsetWidth; el.classList.add('pc-flash');
+    setTimeout(function(){ el.classList.remove('pc-flash'); }, 2400);
+    var f = el.querySelector('input,button,a[href],select,textarea');
+    if(!f){ if(!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); f = el; }
+    try { f.focus({preventScroll:true}); } catch(err){ f.focus(); }
+  });
+}
+/* エクササイズが STEP 03 の絞り込みで隠れていたら、絞り込みのボタンを押して見せる
+   （直接 hidden を外すと、件数の表示や「残りも表示」と食い違うため） */
+function reveal(el){
+  var box = el.closest('#planOut') || document;
+  [['[data-ex-type=""]', 'aria-pressed'], ['[data-ex-max="0"]', 'aria-pressed'], ['[data-ex-more]', 'aria-expanded']]
+    .forEach(function(s){
+      var b = box.querySelector(s[0]);
+      if(el.hidden && b && b.getAttribute(s[1]) !== 'true') b.click();
+    });
+  if(el.hidden) el.hidden = false;   // 絞り込みの作りが変わったときの最後の手段
+}
+
+/* ══ 受け口 ══ */
+GS.on('pupil:open', function(no){ open(no); });
+GS.on('analyzed', function(a){
+  // 開いたまま診断し直されたら、同じ番号を描き直す（いなければ閉じる）
+  if(!dlg || !dlg.open) return;
+  var i = indexOfNo(a, curNo);
+  if(i < 0) dlg.close(); else show(i);
+});
 
 })();
