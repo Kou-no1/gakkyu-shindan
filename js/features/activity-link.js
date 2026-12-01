@@ -354,8 +354,11 @@ function plan(a, grade){
   var groups = [];
   CAT_ORDER.concat(Object.keys(c.label).filter(function(k){ return CAT_ORDER.indexOf(k)<0; })).forEach(function(k){
     var cards = shown.filter(function(r){ return r.card.category===k; });
-    if(cards.length) groups.push({ id:k, label:catLabel(k), desc:CAT_DESC[k]||'', cards:cards,
-                                   top:cards.slice(0,LIMIT), more:cards.slice(LIMIT) });
+    // 前に出すのは、実践ナビで初任者だけでも行えるカードだけ。身体接触などを伴うものは「ほかの候補」に畳む
+    var front = cards.filter(function(r){ return r.card.noviceReady!==false; }).slice(0, LIMIT);
+    var rest  = cards.filter(function(r){ return front.indexOf(r)<0; });
+    if(cards.length) groups.push({ id:k, label:catLabel(k), desc:CAT_DESC[k]||'', cards:front.concat(rest),
+                                   top:front, more:rest });
   });
   if(rx.hard){
     groups.sort(function(p,q){ return CAT_HARD.indexOf(p.id)-CAT_HARD.indexOf(q.id); });
@@ -370,6 +373,7 @@ function plan(a, grade){
 /* ══ 7. 公開：GS.activityPicks(a) ══════════════════════
    推薦するカード（パネルで前に出しているもの）を、表示順に返す。見送り・pa07 は含まない。
    reason には項目番号と人数だけを入れる（氏名・出席番号は入れない）。
+   careful:true は「慎重に」（組み合わせを教師が決める／経験のある先生と行う）が付くもの。
    opts.all:true で「ほかの候補」も含めた全件、opts.grade:'高学年' などで学年を絞る。 */
 function activityPicks(a, opts){
   opts = opts || {};
@@ -378,7 +382,8 @@ function activityPicks(a, opts){
   var out = [];
   p.groups.forEach(function(g){
     (opts.all ? g.cards : g.top).forEach(function(r){
-      out.push({ id:r.card.id, title:r.card.title, category:r.card.category, url:cardUrl(r.card.id), reason:r.reason });
+      out.push({ id:r.card.id, title:r.card.title, category:r.card.category, url:cardUrl(r.card.id), reason:r.reason,
+                 careful:!!r.careful });
     });
   });
   return out;
@@ -487,9 +492,14 @@ function panelHTML(a){
     }
     p.groups.forEach(function(g){
       h.push('<section class="an-cat" aria-label="'+esc(g.label)+'"><div class="an-cat-h"><h3>'+esc(g.label)+'</h3>'
-        + '<span class="an-cat-d">'+esc(g.desc)+'</span></div><ul class="an-list">');
-      g.top.forEach(function(r){ h.push(cardHTML(r)); });
-      h.push('</ul>');
+        + '<span class="an-cat-d">'+esc(g.desc)+'</span></div>');
+      if(g.top.length){
+        h.push('<ul class="an-list">');
+        g.top.forEach(function(r){ h.push(cardHTML(r)); });
+        h.push('</ul>');
+      } else {
+        h.push('<p class="hint">すぐに行えるカードはない。下の候補は、経験のある先生と条件を確かめてから行う。</p>');
+      }
       if(g.more.length){
         h.push('<details class="an-more"><summary>'+esc(g.label)+'のほかの候補（'+g.more.length+'件）</summary><ul class="an-mini">');
         g.more.forEach(function(r){ h.push(miniHTML(r)); });
