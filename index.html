@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#123B37">
 <title>学級診断ノート — WEBQU帳票を読み解く</title>
 <meta name="description" content="WEBQU（Q-U）の全体表を貼り付けるだけで、学級の状態診断・具体的な実行策・AIに渡す匿名プロンプトを作ります。データは端末の外に出ません。">
 <link rel="stylesheet" href="css/app.css">
@@ -18,17 +20,28 @@
 </head>
 <body>
 
-<div class="meter" role="status" aria-live="polite">
+<div class="meter" role="region" aria-label="送信計器">
   <div class="meter-in">
-    <span class="dot" aria-hidden="true"></span>
-    <span>この端末の中だけで処理しています</span>
-    <span class="sep">／</span>
-    <span>外部サーバー・CDN・フォント配信はいっさい使いません</span>
+    <p class="meter-msg">
+      <span class="dot" aria-hidden="true"></span>
+      <span>この端末の中だけで処理しています</span>
+      <span class="sep" aria-hidden="true">／</span>
+      <span>外部サーバー・CDN・フォント配信はいっさい使いません</span>
+    </p>
     <span class="tallies">
-      <span class="tally"><i>送信</i> <b id="mSent">0</b> 件</span>
-      <span class="tally"><i>遮断</i> <b id="mBlocked">0</b> 件</span>
+      <span class="tally-set" role="status" aria-live="polite" aria-atomic="true">
+        <span class="tally"><i>送信</i> <b id="mSent">0</b> 件</span>
+        <span class="tally"><i>遮断</i> <b id="mBlocked">0</b> 件</span>
+      </span>
       <button type="button" id="mTest">動作を確かめる</button>
     </span>
+    <label class="theme"><span class="theme-l">画面の色</span>
+      <select id="gsTheme" autocomplete="off">
+        <option value="auto" selected>端末に合わせる</option>
+        <option value="light">ライト</option>
+        <option value="dark">ダーク</option>
+      </select>
+    </label>
   </div>
 </div>
 
@@ -156,6 +169,22 @@
     var b=this; setTimeout(function(){ b.textContent='動作を確かめる'; },2200);
   });
   bump();
+})();
+</script>
+<script>
+/* ══ 画面の表示（デザイン担当）：画面の色の切り替え ══
+   選んだ色はこのページの変数だけに持つ。保存しないので、再読み込みで端末の設定に戻る。 */
+(function(){
+  var root = document.documentElement, sel = document.getElementById('gsTheme');
+  var theme = 'auto';
+  function setTheme(v){
+    theme = (v==='light' || v==='dark') ? v : 'auto';
+    if(theme==='auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme);
+  }
+  if(sel){
+    sel.value = 'auto';   // ブラウザがフォームの状態を戻しても、端末の設定から始める
+    sel.addEventListener('change', function(){ setTheme(sel.value); });
+  }
 })();
 </script>
 <script src="js/core.js"></script>
