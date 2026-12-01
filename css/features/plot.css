@@ -1,1 +1,139 @@
 /* 4象限プロット（plot）— このファイルは担当だけが編集する。色・余白は css/app.css の変数（--ink, --accent など）を使う */
+
+/* ── 群の色 ─────────────────
+   app.css の変数から作る（色を直接書かない）。群は形でも区別しているので、色だけには頼らない。
+   非承認群は --warn を明るくし、侵害行為認知群は --alert と --accent の中間（遠回りの色相）にして、
+   赤と黄土、緑と紫が色覚の違いでも見分けやすくなるようにしている。未対応のブラウザでは元の変数のまま。 */
+.pl{
+  --pl-g1: var(--accent);   /* 学級生活満足群 */
+  --pl-g2: var(--warn);     /* 非承認群 */
+  --pl-g3: var(--ink-2);    /* 侵害行為認知群 */
+  --pl-g4: var(--alert);    /* 学級生活不満足群 */
+}
+@supports (color: oklch(from red l c h)){
+  .pl{ --pl-g2: oklch(from var(--warn) calc(l + .17) calc(c + .02) h); }
+}
+@supports (color: color-mix(in oklch longer hue, red, blue)){
+  .pl{ --pl-g3: color-mix(in oklch longer hue, var(--alert) 55%, var(--accent)); }
+}
+.pl .pl-g1{--c:var(--pl-g1)}
+.pl .pl-g2{--c:var(--pl-g2)}
+.pl .pl-g3{--c:var(--pl-g3)}
+.pl .pl-g4{--c:var(--pl-g4)}
+.pl .pl-g0{--c:var(--ink-3)}
+
+/* ── 操作 ───────────────── */
+.pl-ctrl{margin:12px 0 4px}
+.pl-sw{display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-right:6px}
+.pl-sw input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+.pl-ctrl-gap{flex:1 1 auto}
+.pl-warn{color:var(--warn);margin:2px 0 0}
+.pl-warn[hidden]{display:none}
+
+/* ── 図と凡例の並び ───────────────── */
+.pl-body{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-start;margin-top:12px}
+.pl-fig{flex:1 1 420px;min-width:0;max-width:640px;margin:0}
+.pl-plot{position:relative;width:100%}
+.pl-plot.is-near{cursor:pointer}
+.pl-svg{display:block;width:100%;height:auto}
+.pl-side{flex:1 1 220px;min-width:0;max-width:420px}
+
+/* ── SVG：地・目盛り・基準線 ───────────────── */
+.pl-q{fill:color-mix(in srgb, var(--c) 7%, var(--surface))}
+.pl-grid{stroke:var(--rule-soft);stroke-width:1}
+.pl-frame{fill:none;stroke:var(--rule);stroke-width:1}
+.pl-tk{fill:var(--ink-3);font-family:var(--f-data);font-size:10.5px}
+.pl-ttl{fill:var(--ink-2);font-family:var(--f-body);font-size:11.5px}
+.pl-cut{stroke:var(--ink-2);stroke-width:1.6}
+.pl-ql{font-family:var(--f-body);font-size:11.5px}
+.pl-ql-g{fill:var(--ink-3)}
+.pl-ql-n{fill:var(--ink-2);font-family:var(--f-data)}
+
+/* ── SVG：点（形＝群、数字＝出席番号） ───────────────── */
+.pl-mk{stroke-linejoin:round}
+.pl-pt .pl-mk,.pl-key .pl-mk{fill:color-mix(in srgb, var(--c) 24%, var(--surface));stroke:var(--c);stroke-width:1.7}
+.pl-no{fill:var(--ink);font-family:var(--f-data);font-size:9.5px;font-weight:700}
+.pl-no.sm{font-size:7.5px}
+.pl-pt.is-on .pl-mk{stroke:var(--ink);stroke-width:2.6}
+.pl-ring-gap{fill:none;stroke:var(--surface);stroke-width:4.5}
+.pl-ring{fill:none;stroke:var(--alert);stroke-width:2}
+.pl-nm{fill:var(--ink);font-family:var(--f-body);font-size:9px;paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+
+/* ── SVG：前回の位置と矢印（良い＝実線、悪い＝破線、どちらとも言えない＝点線） ── */
+.pl-pv .pl-mk{fill:var(--surface);stroke:var(--c);stroke-width:1.3;stroke-dasharray:2 1.6;opacity:.65}
+.pl-mv .pl-ln{fill:none;stroke-width:1.6;stroke-linecap:round}
+.pl-mv .pl-hd{stroke:none}
+.pl-mv.up .pl-ln{stroke:var(--accent)}
+.pl-mv.up .pl-hd{fill:var(--accent)}
+.pl-mv.down .pl-ln{stroke:var(--alert);stroke-dasharray:4.5 3}
+.pl-mv.down .pl-hd{fill:var(--alert)}
+.pl-mv.flat .pl-ln{stroke:var(--ink-3);stroke-dasharray:1.2 2.6}
+.pl-mv.flat .pl-hd{fill:var(--ink-3)}
+.pl-svg.has-on .pl-mv:not(.is-on),
+.pl-svg.has-on .pl-pv:not(.is-on){opacity:.18}
+.pl-mv.is-on .pl-ln{stroke-width:2.6}
+.pl-pv.is-on .pl-mk{opacity:1}
+
+/* ── 操作用の透明なボタン（点の上に重ねる。Tab で出席番号順に移動） ── */
+.pl-hits{position:absolute;inset:0;pointer-events:none}
+.pl-hit{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;border-radius:50%;
+  background:transparent;pointer-events:none}
+.pl-hit:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+
+/* ── ツールチップ ───────────────── */
+.pl-tip{position:absolute;z-index:3;pointer-events:none;min-width:9.5em;max-width:min(17em, 100%);
+  background:var(--surface);color:var(--ink);border:1px solid var(--rule);border-radius:var(--r);
+  box-shadow:0 3px 12px color-mix(in srgb, var(--ink) 16%, transparent);
+  padding:7px 11px 8px;font-size:12.5px;line-height:1.6}
+.pl-tip[hidden]{display:none}
+.pl-tip-h{display:flex;align-items:baseline;gap:8px}
+.pl-tip-no{font-family:var(--f-data);font-size:17px;font-weight:700;line-height:1.3}
+.pl-tip-nm{font-size:13px}
+.pl-tip-g{display:flex;align-items:center;gap:5px;color:var(--ink-2)}
+.pl-tip-g .pl-key{width:15px;height:15px}
+.pl-tip-v{font-family:var(--f-data);color:var(--ink-2)}
+.pl-tip-v b{font-weight:700;color:var(--ink);font-size:14px}
+.pl-tip-m{color:var(--ink-3);font-size:11.5px}
+.pl-tip-u{color:var(--alert)}
+.pl-tip-x{color:var(--warn);font-size:11.5px}
+
+/* ── 凡例 ───────────────── */
+.pl-h{font-size:13px;color:var(--ink-2);margin:0 0 6px}
+.pl-h-s{font-size:11.5px;color:var(--ink-3);margin-left:4px}
+.pl-side .pl-h ~ .pl-h{margin-top:18px}
+.pl-lg,.pl-mvl{list-style:none;margin:0;padding:0;font-size:13px}
+.pl-lg li,.pl-mvl li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--rule-soft);line-height:1.5}
+.pl-key{width:20px;height:20px;flex:none;overflow:visible}
+.pl-key-w{width:30px;height:12px}
+.pl-kdot{fill:var(--ink-3)}
+.pl-lg-t,.pl-mvl-t{flex:1 1 auto;min-width:0}
+.pl-lg-p{font-size:11.5px;color:var(--ink-3);margin-left:6px}
+.pl-lg-n,.pl-mvl b{font-family:var(--f-data);font-variant-numeric:tabular-nums;font-weight:400;text-align:right;white-space:nowrap}
+.pl-lg-plain,.pl-mvl-same,.pl-mvl-none{color:var(--ink-3)}
+.pl-lg-plain .pl-lg-t{padding-left:28px}
+.pl-mvl-same .pl-mvl-t{padding-left:38px}
+.pl-note{font-size:12px;color:var(--ink-3);margin:8px 0 0}
+
+/* ── 図の下の説明 ───────────────── */
+.pl-fig figcaption{margin-top:8px}
+.pl-cap{font-size:12.5px;color:var(--ink-3);line-height:1.7;margin:0 0 4px}
+.pl-cap-w{color:var(--warn)}
+.pl-skip{display:inline-block;margin:0 10px 0 0;white-space:nowrap;color:var(--ink-2)}
+.pl-skip b{font-family:var(--f-data);font-weight:400;color:var(--ink-3);margin-right:4px}
+
+@media (max-width:480px){
+  .pl.card{padding:18px 12px}
+  .pl-ctrl .btn{flex:1 1 auto}
+}
+
+/* ── 印刷（GS.printHTML に渡す A4 1枚） ───────────────── */
+@page pl-a4{size:A4 portrait;margin:12mm}
+.pl-print{page:pl-a4;color:var(--ink);font-family:var(--f-body);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pl-print-hd h1{font-family:var(--f-disp);font-size:16pt;line-height:1.3;margin:0 0 1.5mm}
+.pl-print-hd p{font-size:9pt;color:var(--ink-2);margin:0 0 3mm}
+.pl-print-fig{width:160mm;margin:0 auto}
+.pl-print-side{columns:2;column-gap:10mm;font-size:9pt;margin-top:3mm}
+.pl-print-side .pl-h{break-after:avoid;font-size:9.5pt;margin-top:0}
+.pl-print-side .pl-lg,.pl-print-side .pl-mvl{break-inside:avoid;font-size:9pt;margin-bottom:3mm}
+.pl-print-side .pl-lg li,.pl-print-side .pl-mvl li{padding:1.2mm 0}
+.pl-print-ft{font-size:8.5pt;color:var(--ink-2);margin:2mm 0 0}
