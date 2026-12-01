@@ -123,7 +123,7 @@ var ITEM_CARDS = {
    core.js の EXERCISES と同じ物差しで、カードの手順を読んで決めた。
      stage … 実施できる最低の段階（1:混沌 2:小集団 3:中集団 4:全体集団）
      open  … 自己開示の深さ（0:なし 1:浅い 2:中 3:深い）。身体接触と信頼が前提のPAも 2 とする。
-   同じ活動のエクササイズ（3. で near でないもの）があるときは、その値より緩くしない。
+   同じ活動のエクササイズ（3. の表や x.portal で near でないもの）があるときは、その値より緩くしない。
    ここに無いカードは種類ごとの既定値を使う。 */
 var CARD_LEVEL = {
   pa01:{stage:1, open:0},   // ヘリウムリング … 指で棒を支える協同課題
@@ -237,14 +237,21 @@ function byName(x){
   return out.slice(0,2);
 }
 
-/* エクササイズ → カード [{card, near}]（x.portal 優先 → 表 → 名前） */
+/* エクササイズ名がカード名と同じ（括弧書きの補足は除く）か */
+function sameName(x, card){
+  var n = normName(x && x.name), t = normName(card && card.title);
+  return t.length >= 3 && (n === t || (t.length >= 4 && n.indexOf(t) === 0));
+}
+
+/* エクササイズ → カード [{card, near}]（x.portal 優先 → 表 → 名前）
+   x.portal の id は、この表に同じ対応があればその near を使い、無ければ名前が同じときだけ「同じ活動」とする。 */
 function exerciseCards(exId){
   var c = catalog(); if(!c) return [];
   var x = exById(exId), own = (EX_CARDS[exId]||[]).map(entry), list;
   if(x && Array.isArray(x.portal)){
     list = x.portal.map(entry).map(function(e){
       var mine = own.filter(function(o){ return o.id===e.id; })[0];
-      return { id:e.id, near: e.near || !!(mine && mine.near) };
+      return { id:e.id, near: e.near || (mine ? mine.near : !sameName(x, c.byId[e.id])) };
     });
   } else if(EX_CARDS.hasOwnProperty(exId)) list = own;
   else list = byName(x);
@@ -259,10 +266,10 @@ function exerciseCards(exId){
 function levelOf(card){
   var base = CARD_LEVEL[card.id] || LEVEL_DEFAULT[card.category] || {stage:2, open:1};
   var lv = { stage:base.stage, open:base.open };
-  Object.keys(EX_CARDS).forEach(function(xid){
-    EX_CARDS[xid].map(entry).forEach(function(e){
-      if(e.id!==card.id || e.near) return;
-      var x = exById(xid); if(!x) return;
+  exList().forEach(function(x){
+    if(!x || !x.id) return;
+    exerciseCards(x.id).forEach(function(l){
+      if(l.card.id!==card.id || l.near) return;
       if(typeof x.stage==='number') lv.stage = Math.max(lv.stage, x.stage);
       if(typeof x.open==='number')  lv.open  = Math.max(lv.open,  x.open);
     });
@@ -335,6 +342,12 @@ function plan(a, grade){
       r.hits.push({no:no, count:cnt, rank:k}); r.sum += cnt;
     });
   }
+
+  // カードの無い項目は、STEP 03 で使えるエクササイズが対応していればその名前を添える
+  none.forEach(function(n){
+    n.ex = (rx.fit||[]).filter(function(r){ return (r.x.targets||[]).indexOf(n.no)>=0; })
+                       .slice(0,2).map(function(r){ return r.x.name; });
+  });
 
   var fit = [], held = [];
   Object.keys(cand).forEach(function(id){
@@ -523,7 +536,8 @@ function panelHTML(a){
   if(p.none.length){
     var net = p.none.some(function(x){ return x.no===22 || x.no===23; });
     h.push('<div class="an-none"><h3>実践ナビに対応するカードなし</h3><p>'
-      + p.none.map(function(x){ return '項目'+x.no+'「'+esc(ITEM_SHORT[x.no])+'」'+x.count+'名'; }).join('、') + '</p>'
+      + p.none.map(function(x){ return '項目'+x.no+'「'+esc(ITEM_SHORT[x.no])+'」'+x.count+'名'
+          + (x.ex.length ? '（STEP 03 のエクササイズ「'+x.ex.map(esc).join('」「')+'」が対応）' : ''); }).join('、') + '</p>'
       + (net ? '<p>ネットいじめは、学級の活動ではなく校内の組織で扱う（STEP 03 の「校内のいじめ対策組織に今日中に上げる」）。</p>' : '')
       + '</div>');
   }
