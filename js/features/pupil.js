@@ -236,26 +236,63 @@ function ensureDialog(){
   dlg.innerHTML =
       '<div class="pc-top">'
     +   '<h2 class="pc-title" id="pc-title" tabindex="-1"><span class="k">個人カルテ</span><span class="pc-who"></span></h2>'
-    +   '<div class="pc-nav"><button type="button" class="btn sm" data-pc-close>閉じる</button></div>'
+    +   '<div class="pc-nav">'
+    +     '<button type="button" class="btn ghost sm" data-pc-step="-1">← 前の児童</button>'
+    +     '<span class="pc-pos"></span>'
+    +     '<button type="button" class="btn ghost sm" data-pc-step="1">次の児童 →</button>'
+    +     '<button type="button" class="btn sm" data-pc-close>閉じる</button>'
+    +   '</div>'
     + '</div>'
     + '<div class="pc-body"></div>'
-    + '<div class="pc-foot"><div class="pc-foot-row"><span class="hint pc-keys">Esc で閉じる</span></div></div>';
+    + '<div class="pc-foot"><div class="pc-foot-row"><span class="hint pc-keys">← → で前後の児童　Esc で閉じる</span></div></div>'
+    + '<p class="sr" role="status" aria-live="polite"></p>';
   (document.getElementById('ft-pupil') || document.body).appendChild(dlg);
   ui.title = dlg.querySelector('#pc-title');
   ui.who   = dlg.querySelector('.pc-who');
   ui.body  = dlg.querySelector('.pc-body');
+  ui.prev  = dlg.querySelector('[data-pc-step="-1"]');
+  ui.next  = dlg.querySelector('[data-pc-step="1"]');
+  ui.pos   = dlg.querySelector('.pc-pos');
+  ui.live  = dlg.querySelector('[role="status"]');
   dlg.addEventListener('click', onDialogClick);
+  dlg.addEventListener('keydown', onDialogKey);
   dlg.addEventListener('close', onClose);
   return dlg;
 }
 
-function show(i){
+function show(i, announce){
   var a = GS.analysis, p = a && a.pupils[i];
   if(!p) return;
+  var was = document.activeElement, n = a.pupils.length, pv = a.pupils[i-1], nx = a.pupils[i+1];
   cur = i; curNo = p.no;
   ui.who.innerHTML = '<span class="pc-no">番号 '+esc(p.no)+'</span>'+(p.name ? '<span class="pc-nm">'+esc(p.name)+'</span>' : '');
   ui.body.innerHTML = summaryHtml(a, p) + domainsHtml(a, p) + compareHtml(a, p) + actionsHtml(a, p) + itemsHtml(a, p);
+  ui.pos.textContent = (i+1)+'／'+n+'人';
+  ui.prev.disabled = !pv; ui.next.disabled = !nx;
+  ui.prev.setAttribute('aria-label', pv ? '前の児童（番号'+pv.no+'）' : '前の児童');
+  ui.next.setAttribute('aria-label', nx ? '次の児童（番号'+nx.no+'）' : '次の児童');
   dlg.scrollTop = 0;
+  if(!dlg.open) return;
+  // 端に来て押したボタンが使えなくなったら反対側へ、描き直しで消えた要素にいたら見出しへ
+  if((was === ui.next || was === ui.prev) && was.disabled){
+    var other = was === ui.next ? ui.prev : ui.next;
+    (other.disabled ? ui.title : other).focus();
+  } else if(!dlg.contains(document.activeElement)) ui.title.focus();
+  if(announce && document.activeElement !== ui.title) ui.live.textContent = '番号'+p.no+'の個人カルテ（'+(i+1)+'人目／'+n+'人）';
+}
+
+function step(d){
+  var a = GS.analysis, i = cur + d;
+  if(!a || !dlg || !dlg.open || i < 0 || i >= a.pupils.length) return;
+  show(i, true);
+}
+/* ← → で前後の児童へ。入力欄（印刷の選択など）の中では矢印キーを横取りしない */
+function onDialogKey(e){
+  if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  if(e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+  if(e.target && e.target.closest && e.target.closest('input,select,textarea,[contenteditable]')) return;
+  e.preventDefault();
+  step(e.key === 'ArrowLeft' ? -1 : 1);
 }
 
 function open(no){
@@ -265,7 +302,7 @@ function open(no){
   var i = indexOfNo(a, no);
   if(i < 0) return false;
   ensureDialog();
-  if(dlg.open){ show(i); return true; }
+  if(dlg.open){ show(i, true); return true; }
   var ae = document.activeElement, host = ae && ae.closest ? ae.closest('[data-no]') : null;
   opener = ae && ae !== document.body ? ae : null;
   openerNo = host ? host.getAttribute('data-no') : null;
@@ -297,6 +334,7 @@ function onDialogClick(e){
   var b = e.target.closest ? e.target.closest('button') : null;
   if(!b || !dlg.contains(b)) return;
   if(b.hasAttribute('data-pc-close')) dlg.close();
+  else if(b.hasAttribute('data-pc-step')) step(+b.getAttribute('data-pc-step'));
   else if(b.hasAttribute('data-pc-go')) jump(b.getAttribute('data-pc-go'), b.getAttribute('data-pc-id'));
 }
 

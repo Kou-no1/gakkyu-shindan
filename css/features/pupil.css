@@ -41,6 +41,8 @@
 .pc-no{font-family:var(--f-data);font-size:17px;letter-spacing:.02em}
 .pc-nm{font-size:18px;overflow-wrap:anywhere}
 .pc-nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pc-pos{min-width:4.6em;text-align:center;font-family:var(--f-data);font-variant-numeric:tabular-nums;font-size:12px;color:var(--ink-3)}
+.pc-nav [data-pc-close]{margin-left:6px}
 
 .pc-body{padding:4px 24px 20px}
 .pc-sec{padding:18px 0 6px;border-top:1px solid var(--rule-soft)}
