@@ -217,11 +217,15 @@ function renderRx(a){
     +'</div>');
 
   if(rx.held.length){
-    h.push('<p class="hint" style="margin-top:10px"><b style="font-weight:400;color:var(--alert)">今は見送るもの</b>：'
-      + rx.held.map(function(r){ return esc(r.x.name); }).join('、')
-      +'。項目としては該当しますが、'
-      +(rx.hard?'自己開示の深さがこの学級の状態に合いません。':'発達段階が届いていません。')
-      +'次回の調査で不満足群が減り、被侵害得点が下がってから検討してください。</p>');
+    h.push('<div class="ex-held"><p class="hint"><b class="ex-held-k">今は見送るもの</b>　項目としては該当しますが、この学級の今の状態には合いません。'
+      +'段階が上がり、被侵害得点と不満足群が下がってから検討してください。</p><ul class="ex-held-l">');
+    rx.held.forEach(function(r){
+      var why=[];
+      if(r.block && r.block.stage) why.push(C.STAGE_LABEL[r.x.stage]+'から（この学級は'+C.STAGE_LABEL[rx.lv]+'）');
+      if(r.block && r.block.open) why.push('自己開示がレベル'+r.x.open+'（上限はレベル'+rx.maxOpen+'）');
+      h.push('<li>'+esc(r.x.name)+'<span class="ex-why">　'+esc(why.join('、'))+'</span></li>');
+    });
+    h.push('</ul></div>');
   }
 
   if(!rx.fit.length){
@@ -230,7 +234,17 @@ function renderRx(a){
   }
 
   h.push('<div class="divider"></div>');
-  rx.fit.slice(0,8).forEach(function(r){ h.push(exCardHTML(a, r)); });
+  h.push(exProgramHTML(a, rx));
+  h.push('<div class="divider"></div>');
+  h.push(exFilterHTML(rx));
+  // 処方されたものを全部描き、絞り込みは hidden の切り替えだけで行う（exApply）
+  var vis = exVisibility(rx.fit.map(function(r){ return r.x; }));
+  h.push('<div class="ex-list">');
+  rx.fit.forEach(function(r){ h.push(exCardHTML(a, r, !!vis.show[r.x.id])); });
+  h.push('</div>');
+  h.push('<p class="hint ex-none"'+(vis.match?' hidden':'')+'>この条件に合うエクササイズはありません。条件をゆるめてください。</p>');
+  h.push('<button type="button" class="btn ghost sm ex-more noprint" data-ex-more aria-expanded="'+exView.more+'"'
+    +(vis.rest?'':' hidden')+'>'+exMoreLabel(vis)+'</button>');
 
   h.push('<div class="divider"></div><h3>実施するときの約束</h3>'
     +'<ol style="font-size:13.5px;color:var(--ink-2)">'
@@ -253,9 +267,97 @@ var EX_TYPE_FULL = {'SGE':'構成的グループエンカウンター（SGE）',
 function exNetHit(a, x){
   return (x.targets.indexOf(22)>=0 || x.targets.indexOf(23)>=0) && (a.fc(22)+a.fc(23))>0;
 }
-function exCardHTML(a, r){
+/* 絞り込みの状態。このページの変数だけに持ち、保存しない */
+var EX_FIRST = 8;
+var EX_FILTER_TYPES = [['','すべて'],['SGE','SGE'],['SST','SST'],['協同課題','協同課題']];
+var EX_FILTER_TIMES = [[0,'指定なし'],[10,'10分以内'],[15,'15分以内'],[20,'20分以内'],[30,'30分以内']];
+var exView = {type:'', max:0, more:false};
+
+function exMatch(x){ return (!exView.type || x.type===exView.type) && (!exView.max || x.min<=exView.max); }
+function exVisibility(list){
+  var show={}, match=0;
+  list.forEach(function(x){ if(!exMatch(x)) return; match++; if(exView.more || match<=EX_FIRST) show[x.id]=true; });
+  return {show:show, match:match, total:list.length, rest:Math.max(0, match-EX_FIRST)};
+}
+function exStatus(v){
+  return '処方 '+v.total+'件のうち、条件に合うもの '+v.match+'件'+(v.rest && !exView.more ? '（上位'+EX_FIRST+'件を表示）' : '');
+}
+function exMoreLabel(v){ return exView.more ? '上位'+EX_FIRST+'件だけにする' : '残り'+v.rest+'件も表示する'; }
+
+function exFilterHTML(rx){
+  var cnt={}, v=exVisibility(rx.fit.map(function(r){ return r.x; })), h=['<div class="ex-filter noprint">'];
+  rx.fit.forEach(function(r){ cnt[r.x.type]=(cnt[r.x.type]||0)+1; });
+  h.push('<div class="ex-fgroup" role="group" aria-label="種類で絞り込む"><span class="ex-flabel" aria-hidden="true">種類</span>');
+  EX_FILTER_TYPES.forEach(function(t){
+    h.push('<button type="button" class="ex-fbtn" data-ex-type="'+t[0]+'" aria-pressed="'+(exView.type===t[0])+'">'
+      +t[1]+'<span class="ex-fn">'+(t[0] ? (cnt[t[0]]||0) : rx.fit.length)+'</span></button>');
+  });
+  h.push('</div><div class="ex-fgroup" role="group" aria-label="時間で絞り込む"><span class="ex-flabel" aria-hidden="true">時間</span>');
+  EX_FILTER_TIMES.forEach(function(t){
+    h.push('<button type="button" class="ex-fbtn" data-ex-max="'+t[0]+'" aria-pressed="'+(exView.max===t[0])+'">'+t[1]+'</button>');
+  });
+  h.push('</div><p class="ex-fcount hint" role="status" aria-live="polite">'+exStatus(v)+'</p></div>');
+  return h.join('');
+}
+/* 絞り込みを画面に当てる（カードは描き直さない。差し込まれたリンクやチェックを残すため） */
+function exApply(box){
+  var cards = $$('.ex-list > .act[data-ex]', box);
+  var v = exVisibility(cards.map(function(el){ return C.exById(el.getAttribute('data-ex')); }).filter(Boolean));
+  cards.forEach(function(el){ el.hidden = !v.show[el.getAttribute('data-ex')]; });
+  $$('[data-ex-type]', box).forEach(function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-ex-type')===exView.type)); });
+  $$('[data-ex-max]', box).forEach(function(b){ b.setAttribute('aria-pressed', String(+b.getAttribute('data-ex-max')===exView.max)); });
+  var st=$('.ex-fcount', box), none=$('.ex-none', box), more=$('.ex-more', box);
+  if(st) st.textContent = exStatus(v);
+  if(none) none.hidden = v.match>0;
+  if(more){ more.hidden = !v.rest; more.textContent = exMoreLabel(v); more.setAttribute('aria-expanded', String(exView.more)); }
+}
+/* 実施プログラムの名前から、そのカードへ移る（絞り込みで隠れていたら解く） */
+function exJump(box, id){
+  if(!/^[xy]\d+$/.test(id||'')) return;
+  var el = $('.ex-list > .act[data-ex="'+id+'"]', box);
+  if(!el) return;
+  if(el.hidden){ exView.type=''; exView.max=0; exView.more=true; exApply(box); }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.classList.remove('ex-flash'); void el.offsetWidth; el.classList.add('ex-flash');
+  el.scrollIntoView({block:'center', behavior: reduce ? 'auto' : 'smooth'});
+  var cb = el.querySelector('input[type=checkbox]');
+  if(cb) cb.focus({preventScroll:true});
+}
+
+/* 6週間の実施プログラム（core の buildProgram の結果を並べる） */
+function exProgramHTML(a, rx){
+  var P = C.buildProgram(a, rx), h=[];
+  if(!P.weeks.length) return '';
+  h.push('<div class="ex-prog"><h3>6週間の実施プログラム（案）</h3>');
+  h.push('<p class="hint">処方されたものだけで組んでいます。順番は〈協同課題・SST → 浅いSGE → 中程度のSGE〉。'
+    +'SSTは同じものを、場面を変えて3回行います。週2回（学級活動1回と、朝の会などの短い時間1回）が目安です。'
+    +'行事で詰まる週は、順番を入れ替えずに後ろへずらしてください。名前を押すと、下の説明に移ります。</p>');
+  if(P.safetyFirst) h.push('<p class="ex-pre">この学級には、担任一人の工夫の範囲を超える水準の回答があります。このプログラムは、実行策の PHASE 0「安全を確保する」が動き出してから始めてください。</p>');
+  h.push('<ol class="ex-weeks">');
+  P.weeks.forEach(function(w){
+    h.push('<li class="ex-week ex-t'+w.tier+'"><div class="ex-wh"><span class="ex-wn">'+w.no+'週目</span>'
+      +'<span class="ex-wt">'+esc(w.theme)+'</span></div><ul class="ex-wi">');
+    w.items.forEach(function(it){
+      var note = it.kind==='sst' ? it.nth+'回目：'+it.scene
+               : it.kind==='repeat' ? '班の組み合わせを替えて、もう一度（約'+it.min+'分）'
+               : '約'+it.min+'分';
+      h.push('<li><span class="chip '+(EX_TYPE_CLS[it.type]||'')+'">'+esc(it.type)+'</span>'
+        +'<button type="button" class="ex-jump" data-ex-jump="'+esc(it.id)+'">'+esc(it.name)+'</button>'
+        +(it.careful?'<span class="chip g4">慎重に</span>':'')
+        +'<span class="ex-wm">'+esc(note)+'</span></li>');
+    });
+    h.push('</ul></li>');
+  });
+  h.push('</ol>');
+  if(P.deepHeld) h.push('<p class="hint ex-prog-note">中程度の自己開示をともなうSGEは入れていません（この学級の自己開示の上限はレベル'+rx.maxOpen+'）。'
+    +'次回の調査で被侵害得点と不満足群が下がってから検討してください。</p>');
+  h.push('</div>');
+  return h.join('');
+}
+
+function exCardHTML(a, r, show){
   var x=r.x, h=[];
-  h.push('<div class="act" data-ex="'+x.id+'" id="ex-'+x.id+'"><div class="act-h"><input type="checkbox" id="rx_'+x.id+'">'
+  h.push('<div class="act" data-ex="'+x.id+'" id="ex-'+x.id+'"'+(show===false?' hidden':'')+'><div class="act-h"><input type="checkbox" id="rx_'+x.id+'">'
     +'<label class="at" for="rx_'+x.id+'"><span class="chip '+(EX_TYPE_CLS[x.type]||'')+'">'+x.type+'</span>'
     +esc(x.name)+'<span class="chip">約'+x.min+'分</span>'
     +(r.careful?'<span class="chip g4">慎重に</span>':'')+'</label></div>');
@@ -356,9 +458,15 @@ function exPrint(id){
   var root = $('#planOut');
   if(!root) return;
   root.addEventListener('click', function(e){
-    var t = e.target && e.target.closest ? e.target.closest('[data-ex-print]') : null;
+    var t = e.target && e.target.closest
+      ? e.target.closest('[data-ex-print],[data-ex-type],[data-ex-max],[data-ex-more],[data-ex-jump]') : null;
     if(!t || !root.contains(t)) return;
-    exPrint(t.getAttribute('data-ex-print'));
+    var box = t.closest('.ex-rx') || root;
+    if(t.hasAttribute('data-ex-print')) exPrint(t.getAttribute('data-ex-print'));
+    else if(t.hasAttribute('data-ex-type')){ exView.type=t.getAttribute('data-ex-type'); exView.more=false; exApply(box); }
+    else if(t.hasAttribute('data-ex-max')){ exView.max=+t.getAttribute('data-ex-max')||0; exView.more=false; exApply(box); }
+    else if(t.hasAttribute('data-ex-more')) { exView.more=!exView.more; exApply(box); }
+    else if(t.hasAttribute('data-ex-jump')) exJump(box, t.getAttribute('data-ex-jump'));
   });
 })();
 

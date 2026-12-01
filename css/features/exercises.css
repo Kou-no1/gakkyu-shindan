@@ -6,8 +6,53 @@
 .act .ex-pre{margin:10px 0 0 24px}
 .ex-tools{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:12px 0 0 24px}
 .ex-tools .hint{font-size:12px}
+.ex-flash{animation:ex-flash 1.6s ease-out 1}
+@keyframes ex-flash{0%{background:var(--accent-soft)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.ex-flash{animation:none;outline:2px solid var(--accent);outline-offset:4px}}
+
+/* ── 今は見送るもの ── */
+.ex-held{margin-top:12px}
+.ex-held .hint{margin:0}
+.ex-held-k{font-weight:400;color:var(--alert)}
+.ex-held-l{margin:4px 0 0;padding-left:1.15em;font-size:13px;color:var(--ink-2)}
+.ex-held-l li{margin-bottom:2px}
+.ex-why{font-size:12px;color:var(--ink-3)}
+
+/* ── 6週間の実施プログラム ── */
+.ex-weeks{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
+.ex-week{border:1px solid var(--rule-soft);border-left:3px solid var(--accent);border-radius:var(--r);padding:9px 12px 8px;background:var(--surface);min-width:0}
+.ex-week.ex-t0{border-left-color:var(--ink-3)}
+.ex-week.ex-t2{border-left-color:var(--warn)}
+.ex-week.ex-t3{border-left-color:var(--deep)}
+.ex-wh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:2px}
+.ex-wn{font-family:var(--f-data);font-size:11.5px;letter-spacing:.08em;color:var(--ink-3)}
+.ex-wt{font-size:12.5px;color:var(--ink-2)}
+.ex-wi{list-style:none;margin:0;padding:0;font-size:13.5px}
+.ex-wi li{padding:6px 0 4px;border-top:1px dashed var(--rule-soft);line-height:1.6}
+.ex-wi li:first-child{border-top:0}
+.ex-wm{display:block;font-size:12px;color:var(--ink-3)}
+.ex-jump{background:none;border:0;padding:0;margin:0 4px 0 0;font:inherit;color:var(--deep);text-align:left;cursor:pointer;
+  text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.ex-jump:hover{text-decoration-color:var(--accent)}
+.ex-prog-note{margin-top:10px}
+
+/* ── 絞り込み ── */
+.ex-filter{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 12px;background:var(--surface-sunk);border-radius:var(--r)}
+.ex-fgroup{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ex-flabel{font-size:12px;color:var(--ink-3);margin-right:2px}
+.ex-fbtn{border:1px solid var(--rule);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:2px 12px;font-size:12.5px;line-height:1.7}
+.ex-fbtn:hover{border-color:var(--accent)}
+.ex-fbtn[aria-pressed="true"]{background:var(--deep);border-color:var(--deep);color:var(--surface)}
+.ex-fn{font-family:var(--f-data);margin-left:5px;opacity:.7}
+.ex-fcount{flex-basis:100%;margin:0;font-size:12.5px}
+.ex-list > .act[hidden],.ex-none[hidden],.ex-more[hidden]{display:none!important}
+.ex-none{margin-top:14px}
+.ex-more{margin-top:12px}
+
 @media (max-width:760px){
   .act .ex-pre,.ex-tools{margin-left:0}
+  .ex-filter{gap:8px 12px}
 }
 
 /* ── 指導案（GS.printHTML で #gs-print に入れて印刷する。画面には出ない） ── */

@@ -1242,6 +1242,53 @@ function lessonPlan(a, x){
   };
 }
 
+/* ── 実施プログラム（6週間）─────────────────
+   処方されたもの（prescribe の fit）だけで組む。合わないものは最初から入らない。
+   本体は〈協同課題 → 浅いSGE → 中程度のSGE〉の順に1週1つ。同じ層の中は段階の低いものから。
+   SSTは別の列で、上位の2つを場面を変えて3回ずつ（1・3・5週目と2・4・6週目）。 ── */
+var EX_TIER_NAME = ['SSTを中心に','土台づくり（協同課題）','関係づくり（浅い自己開示）','承認を配る（中程度の自己開示）'];
+function exTier(x){ return x.type==='SST' ? 0 : (x.type==='協同課題' ? 1 : (x.open<=1 ? 2 : 3)); }
+
+function buildProgram(a, rx){
+  rx = rx || prescribe(a);
+  var main = rx.fit.filter(function(r){ return r.x.type!=='SST'; }).sort(function(p,q){
+    return exTier(p.x)-exTier(q.x) || p.x.stage-q.x.stage || p.x.open-q.x.open || q.score-p.score;
+  });
+  var T = {1:[],2:[],3:[]};
+  main.forEach(function(r){ T[exTier(r.x)].push(r); });
+  var take = {1:Math.min(2,T[1].length), 2:Math.min(2,T[2].length), 3:Math.min(2,T[3].length)};
+  var rest = 6-take[1]-take[2]-take[3];
+  [2,1].forEach(function(t){ var add=Math.min(rest, T[t].length-take[t]); if(add>0){ take[t]+=add; rest-=add; } });
+  var seq = T[1].slice(0,take[1]).concat(T[2].slice(0,take[2]), T[3].slice(0,take[3]));
+
+  var ssts = rx.fit.filter(function(r){ return r.x.type==='SST'; });
+  var A = ssts[0]||null, B = null;
+  if(A) B = ssts.slice(1).filter(function(r){ return r.hit.some(function(i){ return A.hit.indexOf(i)<0; }); })[0] || ssts[1] || null;
+
+  function item(kind, r, extra){
+    var o = {kind:kind, id:r.x.id, name:r.x.name, type:r.x.type, min:r.x.min, open:r.x.open, careful:!!r.careful};
+    if(extra) Object.keys(extra).forEach(function(k){ o[k]=extra[k]; });
+    return o;
+  }
+  var weeks = [];
+  if(seq.length || A){
+    for(var w=1; w<=6; w++){
+      var items=[], m=seq[w-1], tier=0, rep=false;
+      if(!m && seq.length){ m = seq[(w-1-seq.length)%seq.length]; rep=true; }
+      if(m){ tier=exTier(m.x); items.push(item(rep?'repeat':'main', m)); }
+      var S = (w%2===1) ? A : B, nth = Math.ceil(w/2);
+      if(S) items.push(item('sst', S, {nth:nth, scene:(S.x.scenes||[])[nth-1]||''}));
+      if(items.length) weeks.push({no:w, tier:tier, theme:rep ? 'くり返して定着させる（班を替えて）' : EX_TIER_NAME[tier], items:items});
+    }
+  }
+  return {
+    weeks:weeks,
+    sst:[A,B].filter(Boolean).map(function(r){ return r.x.id; }),
+    deepHeld: !T[3].length && rx.maxOpen<2,
+    safetyFirst: !!(a.concerns && a.concerns.some(function(c){ return c.lv===3; }))
+  };
+}
+
 function buildPlan(a){
   var out=[];
   PHASES.forEach(function(ph){
@@ -1473,6 +1520,7 @@ var GSCore = {
   stageLevel:stageLevel,
   prescribe:prescribe,
   lessonPlan:lessonPlan,
+  buildProgram:buildProgram,
   buildPlan:buildPlan,
   buildPrompt:buildPrompt,
   makeSample:makeSample,
