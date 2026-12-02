@@ -26,6 +26,32 @@
 .pr-confirm{display:flex;gap:8px;align-items:baseline;margin-top:8px;padding-top:9px;border-top:1px solid var(--rule-soft);font-size:13px}
 .pr-confirm input{flex:none;accent-color:var(--alert)}
 
+
+/* 目的（テンプレート）の選択と、その固有の設定 */
+.pr-fs{border:0;margin:0;padding:0;min-width:0}
+.pr-fs legend{padding:0;font-size:13px;color:var(--ink-2)}
+.pr-tplgrid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.pr-tplgrid label:has(input:focus-visible),.pr-opt select:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+.pr-opt{margin:12px 0;padding:11px 14px;border:1px solid var(--rule-soft);border-radius:var(--r);background:var(--surface)}
+.pr-opt label{margin-right:16px}
+.pr-opt select{max-width:100%;margin-top:2px}
+.pr-opt .hint{margin:8px 0 0}
+.pr-stale{color:var(--alert)}
+
+/* 分量の表示 */
+.pr-size:empty{display:none}
+.pr-size{margin:8px 0 0;padding:9px 14px;border:1px solid var(--rule-soft);border-radius:var(--r);background:var(--surface);font-size:13px}
+.pr-size-h{margin:0;line-height:1.7;color:var(--ink-2)}
+.pr-size-h b{font-weight:400;color:var(--ink)}
+.pr-tips{margin:6px 0 0;padding-left:1.2em;line-height:1.7;color:var(--ink-2)}
+
+/* コピー後の案内 */
+.pr-after:empty{display:none}
+.pr-after{margin:12px 0 0;padding:10px 14px;border-left:3px solid var(--accent);background:var(--accent-soft);font-size:13px}
+.pr-after h4{margin:0 0 4px;font-size:12px;font-weight:400;letter-spacing:.06em}
+.pr-after ul{margin:0;padding-left:1.2em;line-height:1.7}
+.pr-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
 /* 作る・写す */
 .pr-gen{margin:16px 0 10px}
 .pr-actions{margin-top:12px}
