@@ -464,7 +464,7 @@ function exPlanHTML(p){
   h.push('<section><h2>7　自己開示の上限と注意</h2><ul>'+p.safety.map(function(s){ return '<li>'+E(s)+'</li>'; }).join('')+'</ul></section>');
   if(p.portal.length) h.push('<p class="ex-lp-ref">参考：学級づくり実践ナビ（manabitane.jp/activity-portal）のカード '+p.portal.map(function(s){ return E(s); }).join('・')+'</p>');
   // footer 要素は app.css の印刷用ルールで隠れるので p にする
-  h.push('<p class="ex-lp-f">学級診断ノートで作成。Q-Uの集計（項目ごとの該当人数と領域の平均）から組み立てたもので、氏名・出席番号は含みません。Q-U・WEBQUは河村茂雄氏および図書文化社の著作物です。</p>');
+  h.push('<p class="ex-lp-f">学級診断ノートで作成。Q-Uの集計（項目ごとの該当人数と領域の平均）から組み立てたもので、氏名・出席番号は含みません。Q-Uは河村茂雄氏が開発し図書文化社が発行する検査、WEBQUは株式会社WEBQU教育サポートのサービスです。本ツールはこれらとは別の非公式の道具で、質問項目の文言は収録していません。</p>');
   h.push('</article>');
   return h.join('');
 }
@@ -661,7 +661,7 @@ function prSizeHTML(a){
   if(n>PR_LONG){
     var base=prMake(a).length, tips=[], o=prSettings(a);
     function alt(over){ return Math.max(0, base-prMake(a, over).length); }
-    if(o.withItems){ var d=alt({withItems:false}); if(d>0) tips.push('「質問項目の文言を添える」を外す（約'+d.toLocaleString()+'文字減る）'); }
+    if(o.withItems){ var d=alt({withItems:false}); if(d>0) tips.push('「項目の見出しを添える」を外す（約'+d.toLocaleString()+'文字減る）'); }
     if(o.tpl==='plan' && o.scope==='all'){ tips.push('範囲を「集計＋要対応の児童」にする（約'+alt({scope:'focus'}).toLocaleString()+'文字減る）'); }
     else if(o.tpl==='plan' && o.scope==='focus'){ var d2=alt({scope:'summary'}); if(d2>0) tips.push('範囲を「集計だけ」にする（約'+d2.toLocaleString()+'文字減る）'); }
     if(o.tpl==='review' && o.withRaw) tips.push('動いた児童の素点を外す（約'+alt({withRaw:false}).toLocaleString()+'文字減る）');
@@ -753,7 +753,7 @@ function renderPromptBody(a){
 
   h.push('<div class="row" style="margin-bottom:10px">'
     +'<label><input type="checkbox" id="optAsk"> AIへの依頼文をつける</label>'
-    +'<label style="margin-left:14px"><input type="checkbox" id="optItems"> 質問項目の文言を添える（AIの解釈精度が上がります）</label>'
+    +'<label style="margin-left:14px"><input type="checkbox" id="optItems"> 項目の見出しを添える（AIの解釈精度が上がります）</label>'
     +((t==='plan'||t==='exercise') && prActs().length ? '<label style="margin-left:14px"><input type="checkbox" id="optActs"> 学級づくり実践ナビの活動を参考として添える</label>' : '')
     +'</div>');
 

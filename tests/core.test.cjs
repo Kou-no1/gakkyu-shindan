@@ -287,7 +287,7 @@ test('detectConcerns：至急（lv3）の発火条件', () => {
   // 被侵害（16〜21）の最高値が2つ以上 → lv3。1つだけならそれ自体では lv3 にならない（項目17を除く）
   assert.equal(lv(v => { v[15] = 4; v[17] = 4; }), 3);
   assert.ok(lv(v => { v[15] = 4; }) < 3);
-  // 項目17「暴力を受けて辛い」＝最高値で lv3、3点では lv2
+  // 項目17「暴力の経験」＝最高値で lv3、3点では lv2
   assert.equal(lv(v => { v[16] = 4; }), 3);
   assert.equal(lv(v => { v[16] = 3; }), 2);
   // ネットいじめ（項目22・23）が3点以上 → lv3、2点では発火しない
@@ -533,4 +533,13 @@ test('pdfToTsv：fixtures の PDF と同じ見本から作った行と整合（m
   const n = C.parse(C.makeSample(0)).pupils.length;
   assert.ok(fs.existsSync(path.join(__dirname, 'fixtures', 'sample-1.pdf')));
   assert.ok(n >= 2);
+});
+
+// 質問項目の文言を収録しない（独自の短い見出しだけ）。長い文や帳票の言い回しが入り直していないかを見張る
+test('ITEMS：39項目とも短い見出しで、帳票の質問文らしい文は入っていない', () => {
+  assert.equal(C.ITEMS.length, 39);
+  C.ITEMS.forEach((t, i) => {
+    assert.ok(t.length <= 16, '項目' + (i + 1) + ' が長すぎる：' + t);
+    assert.ok(!/クラスの人|思う$|ている$|ことがある$/.test(t), '項目' + (i + 1) + ' が質問文の形：' + t);
+  });
 });
