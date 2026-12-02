@@ -604,32 +604,187 @@ $$('input[name=mode]').forEach(function(r){
     $('#feedPrev').style.display = two ? 'block' : 'none';
     $('#noRaw').style.display = two ? 'inline-block' : 'none';
     $('#lblRaw').textContent = two ? '今回の帳票' : '帳票データ';
-    $('#btnPdfRaw').textContent = two ? '今回のPDFを読み込む' : 'PDFを読み込む';
+    $('#btnPdfRaw').textContent = two ? '今回のファイルを読み込む' : 'ファイルを読み込む';
+    refreshAll();
+  });
+});
+
+/* ── 入力の即時確認 ─────────────────
+   貼り付け・読み込み・編集のたびに、各欄の下へ「読み取れた人数／読み飛ばした行／番号の重複／4群ラベル」を出す。
+   入力のたびに全文を読み直すと重いので、手入力は少し待ってから（SETTLE ms）。読み込み・見本・振り直しは待たずに更新する。 */
+var SETTLE = 250;
+var FEED_IDS = ['rawPrev','raw'];
+var parsed = {};           // 欄の id → parse の結果（空の欄は null）
+var timers = {};
+var undo = {};             // 欄の id → 振り直し前の文字列の履歴（この画面の中だけ。保存はしない）
+
+function feedLabel(id){
+  if(currentMode()!=='two') return '帳票';
+  return id==='rawPrev' ? '前回' : '今回';
+}
+function active(id){ return id==='raw' || currentMode()==='two'; }
+function clip(s, n){ s = String(s||''); return s.length>n ? s.slice(0,n)+'…' : s; }
+function readOne(id){
+  var t = $('#'+id).value;
+  parsed[id] = t.trim() ? parse(t) : null;
+  return parsed[id];
+}
+function stat(cls, label, val){ return '<li class="'+cls+'">'+esc(label)+' <b>'+esc(val)+'</b></li>'; }
+var FIXABLE = { bad:1, other:1 };   // 見出し・合計行などは読み飛ばしてよい。それ以外は直す行
+function renderLive(id){
+  var box = $('#live-'+id), res = parsed[id];
+  if(!res){ box.innerHTML = ''; return; }
+  var n = res.pupils.length, fix = res.skipped.filter(function(s){ return FIXABLE[s.kind]; });
+  var h = '<ul class="in-stats">';
+  h += stat(n>=2 ? 'in-ok' : 'in-bad', '読み取れた人数', n+'人');
+  h += stat(fix.length ? 'in-bad' : (res.skipped.length ? 'in-warn' : 'in-ok'), '読み飛ばした行', res.skipped.length+'行'+(fix.length ? '（直す行 '+fix.length+'）' : ''));
+  h += stat(res.dups.length ? 'in-bad' : 'in-ok', '出席番号の重複', res.dups.length ? res.dups.length+'件' : 'なし');
+  var lab = n ? (res.labeled===0 ? '無し' : (res.labeled===n ? '全員にあり' : res.labeled+'人にだけあり')) : '－';
+  h += stat(res.labeled===n && n ? 'in-ok' : (res.labeled ? 'in-warn' : ''), '4群ラベル', lab);
+  h += '</ul>';
+  if(n && res.labeled===0) h += '<p class="hint in-sub">帳票に「満足・非承認・侵害・不満足」の列が無いため、下の「判定の基準」で4群を推定します。</p>';
+  else if(n && res.labeled<n) h += '<div class="in-note">4群ラベルが無い児童が'+(n-res.labeled)+'人います。その児童だけ、下の「判定の基準」で推定します。</div>';
+  if(res.dups.length){
+    h += '<div class="in-note bad">出席番号が重複しています：'
+      + res.dups.slice(0,6).map(function(d){ return esc(d.no+'番（'+d.lines.join('・')+'行目）'); }).join('、')
+      + (res.dups.length>6 ? ' ほか'+(res.dups.length-6)+'件' : '')
+      + '。同じ番号が2人いると、2回分の比較や個人の表示で取り違えます。行を直すか、下の「出席番号を振り直す」を使います。</div>';
+  }
+  if(res.skipped.length){
+    var li = res.skipped.map(function(s){
+      return '<li class="'+(FIXABLE[s.kind]?'fix':'')+'"><span class="ln">'+s.line+'行目</span><span class="tx">'+esc(clip(s.text,16))+'</span><span class="wy">'+esc(s.why)+'</span></li>';
+    });
+    var lead = fix.length ? '読み飛ばした行のうち、赤字の'+fix.length+'行は児童の行かもしれません。直すと診断に入ります。' : '読み飛ばした行は、見出し・合計・平均などです。このままで構いません。';
+    h += '<details class="in-sub"'+(fix.length?' open':'')+'><summary>読み飛ばした行を見る（'+res.skipped.length+'行）</summary><p class="hint" style="margin:4px 0">'+esc(lead)+'</p><ul class="in-skips">'+li.slice(0,30).join('')
+      + (li.length>30 ? '</ul><p class="hint">ほか'+(li.length-30)+'行</p>' : '</ul>')+'</details>';
+  }
+  box.innerHTML = h;
+}
+
+/* 診断前の確認表：番号・氏名・群・39項目。1〜4以外や欠けた値は強調する */
+function renderCheck(id){
+  var det = $('#chk-'+id), res = parsed[id];
+  if(!res || !res.rows.length){ det.hidden = true; $('#chkBody-'+id).innerHTML=''; return; }
+  det.hidden = false;
+  var dupNo = {}; res.dups.forEach(function(d){ dupNo[d.no]=1; });
+  var issues = 0;
+  var head = '<tr><th class="l">行</th><th>番号</th><th class="l">氏名</th><th class="l">群</th>';
+  for(var k=1;k<=39;k++) head += '<th>'+k+'</th>';
+  head += '</tr>';
+  var body = res.rows.map(function(r){
+    var bad = {}; (r.bad||[]).forEach(function(k){ bad[k]=1; });
+    var cells = '';
+    for(var k=0;k<39;k++){
+      var v = r.v ? r.v[k] : null, raw = r.raw ? r.raw[k] : null;
+      if(bad[k]){
+        issues++;
+        cells += (v==null) ? '<td class="in-miss" title="欠けている">－</td>' : '<td class="in-out" title="1〜4ではない">'+esc(raw!=null && raw!=='' ? raw : v)+'</td>';
+      } else cells += '<td>'+esc(v==null?'':v)+'</td>';
+    }
+    var d = r.ok && dupNo[r.no];
+    if(d) issues++;
+    return '<tr class="'+(r.ok?'':'ng')+'"><td class="l no">'+r.line+'</td><td class="no'+(d?' in-dup':'')+'">'+esc(r.no==null?'':r.no)+'</td><td class="l">'+esc(r.name||'')+'</td>'
+      + '<td class="l in-lbl'+(r.given?'':' none')+'">'+esc(r.given||'（推定）')+'</td>'+cells+'</tr>';
+  }).join('');
+  $('#chkSum-'+id).innerHTML = '診断前の確認表（'+res.rows.length+'行）'+(issues ? ' <b style="color:var(--alert);font-weight:400">要確認 '+issues+'か所</b>' : '');
+  $('#chkBody-'+id).innerHTML = '<p class="hint in-tbl-cap">赤は、1〜4ではない値・欠けた値（その行は診断に入りません）。黄は出席番号の重複。「群」は帳票のラベルで、無いものは推定になります。</p>'
+    + '<div class="in-scroll" tabindex="0" role="region" aria-label="'+esc(feedLabel(id))+'の確認表"><table class="in-tbl"><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>';
+}
+
+/* 2回モードの事前警告 */
+function renderPair(){
+  var box = $('#in-pair'), a = parsed.rawPrev, b = parsed.raw;
+  if(currentMode()!=='two' || !a || !b || !a.pupils.length || !b.pupils.length){ box.hidden = true; box.innerHTML=''; return; }
+  var c = C.checkPair(a, b), diff = c.currN - c.prevN, warn = diff!==0 || c.onlyPrev.length || c.onlyCurr.length || c.renamed.length;
+  function list(a){ return a.slice(0,12).join('・') + (a.length>12 ? ' ほか'+(a.length-12)+'人' : ''); }
+  var h = '<p><b>前回 '+c.prevN+'人／今回 '+c.currN+'人</b>'+(diff ? '（差 '+(diff>0?'+':'')+diff+'人）' : '（同じ人数）')+'。比べられるのは '+c.common+'人です。</p>';
+  if(c.onlyPrev.length) h += '<p>前回にだけある番号：'+esc(list(c.onlyPrev))+'（転出・欠席、または番号のずれ）。比較から外れます。</p>';
+  if(c.onlyCurr.length) h += '<p>今回にだけある番号：'+esc(list(c.onlyCurr))+'（転入、または番号のずれ）。比較から外れます。</p>';
+  if(c.renamed.length) h += '<p>同じ番号で氏名が違う児童が'+c.renamed.length+'人います（'+esc(c.renamed.slice(0,4).map(function(r){ return r.no+'番 '+r.prev+'→'+r.curr; }).join('、'))+(c.renamed.length>4?' ほか':'')+'）。並び順で振った番号がずれていないか、確かめてください。</p>';
+  if(!warn) h += '<p>出席番号は前回と今回で全員そろっています。</p>';
+  else if(c.onlyPrev.length+c.onlyCurr.length>=3 || c.renamed.length>=3) h += '<p>差が大きいときは、どちらかの番号が名簿とずれている可能性があります。「出席番号を振り直す」で合わせてから診断してください。</p>';
+  box.className = 'in-pair '+(warn?'warn':'ok'); box.innerHTML = h; box.hidden = false;
+}
+
+/* 診断ボタン：読み取れる人数が2人未満なら押せない。理由を横に出す */
+function whyNot(id){
+  var res = parsed[id], lab = feedLabel(id)+'の欄';
+  if(!$('#'+id).value.trim()) return lab+'が空。帳票の児童の行を貼り付けるか、ファイルを読み込んでください。';
+  if(res && res.pupils.length>=2) return '';
+  var n = res ? res.pupils.length : 0, fix = res ? res.skipped.filter(function(s){ return FIXABLE[s.kind]; })[0] : null;
+  return lab+'で読み取れた児童が'+n+'人。診断には2人以上が要る。'
+    + (fix ? fix.line+'行目「'+clip(fix.text,10)+'」：'+fix.why+'。' : '1行に1人、1〜4の数字が39個（「計」列を含むなら47個）並んでいるか確かめる。');
+}
+function updateBtn(){
+  var why = whyNot('raw') || (currentMode()==='two' ? whyNot('rawPrev') : '');
+  $('#btnRead').disabled = !!why;
+  $('#in-why').textContent = why;
+}
+function refresh(id){
+  clearTimeout(timers[id]);
+  readOne(id); renderLive(id); renderCheck(id); renderRen(id); renderPair(); updateBtn();
+}
+function refreshAll(){ FEED_IDS.forEach(function(id){ refresh(id); }); }
+function later(id){ clearTimeout(timers[id]); timers[id] = setTimeout(function(){ refresh(id); }, SETTLE); }
+FEED_IDS.forEach(function(id){
+  var ta = $('#'+id);
+  ta.addEventListener('input', function(){ later(id); });
+  ta.addEventListener('change', function(){ refresh(id); });
+  ta.addEventListener('paste', function(){ later(id); });
+});
+
+/* 出席番号の振り直し（開始番号・欠番） */
+function renOpts(id){
+  var st = parseInt(toHalfStr($('#renStart-'+id).value), 10), sk = C.parseNoList($('#renSkip-'+id).value);
+  return { start: st, skip: sk.list, bad: sk.bad, ok: st>=1 && st<=999 };
+}
+function toHalfStr(s){ return String(s||'').replace(/[０-９]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); }); }
+function renderRen(id){
+  var pre = $('#renPre-'+id), o = renOpts(id), res = parsed[id];
+  $('#renUndo-'+id).disabled = !(undo[id] && undo[id].length);
+  if(!res || !res.pupils.length){ pre.textContent = '読み取れた児童がいないため、振り直せません。'; $('#renGo-'+id).disabled = true; return; }
+  if(!o.ok){ pre.textContent = '開始番号は1〜999の数字で入れてください。'; $('#renGo-'+id).disabled = true; return; }
+  if(o.bad.length){ pre.textContent = '欠番の「'+o.bad.join('」「')+'」が読めません。「4, 12」や「20-22」の形で入れてください。'; $('#renGo-'+id).disabled = true; return; }
+  var r = C.renumber($('#'+id).value, o.start, o.skip);
+  pre.textContent = r.count+'人に '+r.first+'〜'+r.last+'番を振ります'+(o.skip.length ? '（'+o.skip.join('・')+'番は飛ばす）' : '')+'。今の番号は上書きされます。';
+  $('#renGo-'+id).disabled = false;
+}
+FEED_IDS.forEach(function(id){
+  ['renStart-','renSkip-'].forEach(function(p){ $('#'+p+id).addEventListener('input', function(){ renderRen(id); }); });
+  $('#renGo-'+id).addEventListener('click', function(){
+    var o = renOpts(id); if(!o.ok || o.bad.length) return;
+    var ta = $('#'+id), r = C.renumber(ta.value, o.start, o.skip);
+    (undo[id] = undo[id] || []).push(ta.value);
+    if(undo[id].length>10) undo[id].shift();
+    ta.value = r.text; refresh(id);
+    flashIn(id, r.count+'人に '+r.first+'〜'+r.last+'番を振り直しました。確認表で番号を確かめてください。', true);
+  });
+  $('#renUndo-'+id).addEventListener('click', function(){
+    var st = undo[id]; if(!st || !st.length) return;
+    $('#'+id).value = st.pop(); refresh(id);
+    flashIn(id, '振り直す前の番号に戻しました。', true);
   });
 });
 
 $('#btnRead').addEventListener('click', function(){
-  var raw = $('#raw').value;
-  if(!raw.trim()){ msg('データが空です。帳票の行を貼り付けてください。', false); return; }
-  var res = parse(raw);
-  if(res.pupils.length < 2){
-    msg('読み取れた児童が'+res.pupils.length+'人です。1行に1人、1〜4の数字が39個（または「計」列を含む47個）並んでいるか確かめてください。', false);
-    return;
-  }
+  FEED_IDS.forEach(function(id){ clearTimeout(timers[id]); readOne(id); });   // 待っていた入力があっても、押した時点の中身で読む
+  var res = parsed.raw;
+  var why = whyNot('raw');
+  if(why){ updateBtn(); msg(why, false); return; }
   var cuts = { a: +$('#cutA').value || 19, h: +$('#cutH').value || 11 };
   var norms = readNorms();
   var a = analyze(res.pupils, norms, cuts);
   var extra = '';
 
   if(currentMode()==='two'){
-    var pRaw = $('#rawPrev').value;
-    if(!pRaw.trim()){ msg('「2回分を比べる」が選ばれていますが、前回の帳票が空です。', false); return; }
-    var pres = parse(pRaw);
-    if(pres.pupils.length < 2){ msg('前回の帳票から読み取れた児童が'+pres.pupils.length+'人です。形式を確かめてください。', false); return; }
+    var pres = parsed.rawPrev;
+    var why2 = whyNot('rawPrev');
+    if(why2){ updateBtn(); msg(why2, false); return; }
     var pa = analyze(pres.pupils, norms, cuts);
     a.cmp = compare(pa, a);
     state.prev = pa;
     extra = ' 前回分'+pres.pupils.length+'名と突き合わせ、'+a.cmp.pairs.length+'名を比較しました。';
+    if(!a.cmp.pairs.length) extra += ' 出席番号が1人も一致していません。前回と今回で番号の振り方が違わないか確かめてください。';
   } else { state.prev = null; }
 
   state.pupils = res.pupils; state.skipped = res.skipped;
@@ -639,8 +794,11 @@ $('#btnRead').addEventListener('click', function(){
   $$('nav.rail button').forEach(function(b){ b.disabled=false; });
   emit('analyzed', a);
 
+  var fix = res.skipped.filter(function(s){ return FIXABLE[s.kind]; });
   msg(res.pupils.length+'名を読み取りました。'+extra
-    + (res.skipped.length ? ' '+res.skipped.length+'行は数字の並びが合わず読み飛ばしました（'+res.skipped.map(function(s){return s.line+'行目';}).join('、')+'）。見出し行や合計行なら問題ありません。' : ''), true);
+    + (fix.length ? ' '+fix.length+'行は児童の行らしいのに読めず、診断に入っていません（'+fix.slice(0,5).map(function(s){return s.line+'行目';}).join('、')+(fix.length>5?' ほか':'')+'）。STEP 01 の確認表で直せます。'
+       : (res.skipped.length ? ' 見出し行・合計行など'+res.skipped.length+'行は読み飛ばしました。' : ''))
+    + (res.dups.length ? ' 出席番号の重複が'+res.dups.length+'件あります。' : ''), !fix.length && !res.dups.length);
   go(1);
 });
 
@@ -669,9 +827,14 @@ function exportTsv(withName){
 function msg(t, ok){
   $('#parseMsg').innerHTML = '<div class="flash '+(ok?'ok':'bad')+'">'+esc(t)+'</div>';
 }
+function flashIn(id, t, ok){   // 各欄の下の通知（読み込み先の欄だけに出す）
+  $('#msg-'+id).innerHTML = '<div class="flash '+(ok?'ok':'bad')+'">'+t+'</div>';
+}
 $('#btnClear').addEventListener('click', function(){
   $('#raw').value=''; $('#rawPrev').value='';
+  undo = {};
   $('#parseMsg').innerHTML=''; $('#msg-raw').innerHTML=''; $('#msg-rawPrev').innerHTML='';
+  refreshAll();
 });
 
 /* ══ 11. 見本データ（架空・自動生成） ══ */
@@ -679,61 +842,105 @@ $('#btnSample').addEventListener('click', function(){
   var two = currentMode()==='two';
   $('#raw').value = makeSample(1);
   if(two) $('#rawPrev').value = makeSample(0);
+  $('#msg-raw').innerHTML=''; $('#msg-rawPrev').innerHTML='';
+  refreshAll();
   $('#parseMsg').innerHTML = '<div class="flash ok">架空の見本データ28名'
     + (two ? '（前回・今回の2回分）' : '')
     + 'を入れました。実在の学級のものではありません。「読み取って診断する」を押してください。</div>';
 });
-function readPdf(file, target){
-  var box = $('#msg-'+target.id);
-  if(file.type && file.type!=='application/pdf' && !/\.pdf$/i.test(file.name||'')){
-    box.innerHTML = '<div class="flash bad">PDFではないファイルです（'+esc(file.name||'')+'）。全体表のPDFを選んでください。</div>';
-    return;
-  }
-  box.innerHTML = '<div class="flash ok">読み取っています…</div>';
+
+/* ══ 12. ファイル（PDF・CSV・TSV・テキスト）の読み込み ═════════════════
+   読み込み先は、押したボタン・ドロップした欄で決める（欄の id を引数で受け取る）。
+   フォーカス位置で推測すると、ボタンを押した時点でフォーカスがボタンに移るため
+   常に今回の欄に入ってしまう（以前の不具合）。 */
+var MAX_TEXT = 5*1024*1024, MAX_PDF = 30*1024*1024, MAX_PAGES = 60;
+function where(id){ return id==='rawPrev' ? '前回（1回目）の欄' : (currentMode()==='two' ? '今回（2回目）の欄' : 'この欄'); }
+function setFeed(target, text){ target.value = text; refresh(target.id); }
+
+function readFile(file, target){
+  var name = file.name || '', type = file.type || '';
+  if(/\.pdf$/i.test(name) || type==='application/pdf') return readPdf(file, target);
+  if(/\.(xlsx|xlsm|xls|ods|numbers)$/i.test(name))
+    return flashIn(target.id, 'Excelのファイル（'+esc(name)+'）は直接読めません。Excelで開いて児童の行をコピーして貼り付けるか、「CSV（コンマ区切り）」で保存し直してから読み込んでください。', false);
+  if(/\.(docx?|pptx?|jpe?g|png|gif|zip|heic)$/i.test(name) || /^(image|video|audio)\//.test(type))
+    return flashIn(target.id, '「'+esc(name)+'」は読めない形式です。全体表のPDF、またはCSV・TSV・テキストのファイルを選んでください。', false);
+  return readTextFile(file, target);
+}
+function readTextFile(file, target){
+  var name = file.name || 'ファイル';
+  if(file.size > MAX_TEXT) return flashIn(target.id, '「'+esc(name)+'」は大きすぎます（'+Math.round(file.size/1024/1024)+'MB）。児童の行だけを書き出したCSVを選んでください。', false);
+  if(!file.size) return flashIn(target.id, '「'+esc(name)+'」は空のファイルです。中身のあるファイルを選んでください。', false);
+  flashIn(target.id, '読み取っています…', true);
   var fr = new FileReader();
+  fr.onerror = function(){ flashIn(target.id, '「'+esc(name)+'」を開けませんでした。ほかのアプリで開いたままでないか確かめて、もう一度選んでください。', false); };
   fr.onload = function(){
-    var buf = new Uint8Array(fr.result);
+    var bytes = new Uint8Array(fr.result);
+    if(bytes.subarray(0,4096).indexOf(0)>=0 && !(bytes[0]===0xFF && bytes[1]===0xFE) && !(bytes[0]===0xFE && bytes[1]===0xFF)){
+      return flashIn(target.id, '「'+esc(name)+'」は文字のファイルではありません。CSV・TSV・テキストのファイルか、PDFを選んでください。', false);
+    }
+    var text = C.csvToTsv(C.decodeText(bytes));
+    setFeed(target, text);
+    var res = parsed[target.id], n = res ? res.pupils.length : 0;
+    if(n){
+      flashIn(target.id, '「'+esc(name)+'」から'+n+'人分を読み取り、'+esc(where(target.id))+'に入れました。下の読み取り結果と確認表を見て、番号と値を確かめてください。', true);
+    } else {
+      flashIn(target.id, '「'+esc(name)+'」を欄に入れましたが、児童の行を読み取れませんでした。1行に1人、1〜4の数字が39個（「計」列を含むなら47個）並んでいるか確かめてください。見出しだけ・合計だけのファイルでないかも見てください。', false);
+    }
+  };
+  fr.readAsArrayBuffer(file);
+}
+function readPdf(file, target){
+  var name = file.name || 'PDF';
+  if(file.size > MAX_PDF) return flashIn(target.id, '「'+esc(name)+'」は大きすぎます（'+Math.round(file.size/1024/1024)+'MB）。全体表のページだけのPDFにしてください。', false);
+  flashIn(target.id, '読み取っています…', true);
+  var fr = new FileReader();
+  fr.onerror = function(){ flashIn(target.id, '「'+esc(name)+'」を開けませんでした。もう一度選んでください。', false); };
+  fr.onload = function(){
+    var buf = new Uint8Array(fr.result), npages = 0;
     import(new URL('vendor/pdf.min.mjs', document.baseURI).href).then(function(pdfjs){
       pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
       return pdfjs.getDocument({data:buf}).promise;
     }).then(function(doc){
+      npages = doc.numPages;
+      if(npages > MAX_PAGES) throw {code:'pages'};
       var pages=[]; for(var p=1;p<=doc.numPages;p++) pages.push(p);
       return Promise.all(pages.map(function(p){
         return doc.getPage(p).then(function(pg){ return pg.getTextContent(); });
       }));
     }).then(function(contents){
       var all=[];
-      contents.forEach(function(tc){
+      contents.forEach(function(tc, pi){
         tc.items.forEach(function(i){
           var s=(i.str||'').trim();
-          if(s) all.push({s:s, x:i.transform[4], y:i.transform[5], w:i.width||0});
+          if(s) all.push({s:s, x:i.transform[4], y:i.transform[5], w:i.width||0, p:pi});   // p：ページ。ページをまたぐ帳票の順番を保つ
         });
       });
       var lines = pdfToTsv(all);
       if(!lines.length){
-        box.innerHTML = '<div class="flash bad">児童の行が見つかりませんでした。画像として取り込まれたPDF（スキャンしたもの）は読めません。Excelからの貼り付けをお使いください。</div>';
+        flashIn(target.id, all.length
+          ? '児童の行が見つかりませんでした。文字は読めましたが、1〜4の数字が39個並ぶ行がありません。全体表のページか確かめてください。表が複数のPDFに分かれているときは、1つずつ読み込みます。'
+          : '文字が見つかりませんでした。スキャンした画像のPDFは読めません。Excelからの貼り付け、またはCSVの読み込みをお使いください。', false);
         return;
       }
-      target.value = lines.join('\n');
-      var where = target.id==='rawPrev' ? '前回（1回目）' : (currentMode()==='two' ? '今回（2回目）' : 'この');
-      box.innerHTML = '<div class="flash ok">「'+esc(file.name||'PDF')+'」から'+lines.length+'行を読み取り、'
-        +where+'の欄に入れました。'
-        +'出席番号は帳票に文字として入っていないため、表の並び順をそのまま番号としています。'
-        +'名簿順でない場合は、番号の列を直してから診断してください。</div>';
+      setFeed(target, lines.join('\n'));
+      var res = parsed[target.id], n = res ? res.pupils.length : 0;
+      flashIn(target.id, '「'+esc(name)+'」'+(npages>1 ? '（'+npages+'ページ'+(lines.pages>1 ? '・児童の行は'+lines.pages+'ページ' : '')+'）' : '')
+        +'から'+lines.length+'行を読み取り、'+esc(where(target.id))+'に入れました。'
+        +(lines.byOrder ? '出席番号は帳票に文字として入っていないため、ページの順・上からの順に1から振っています。名簿の番号と違うときは「出席番号を振り直す」で直せます。' : '')
+        +(n!==lines.length ? ' 欄で読めたのは'+n+'人です。読み取り結果を見てください。' : ''), n===lines.length);
     }).catch(function(e){
-      box.innerHTML = '<div class="flash bad">PDFを読めませんでした。'
-        + (/Failed to fetch|import|Cannot find|dynamically imported/i.test(String(e))
-           ? 'このページと同じ場所に vendor/pdf.min.mjs と vendor/pdf.worker.min.mjs を置いてください。置かなくても、Excelからの貼り付けはそのまま使えます。'
-           : esc(String((e && e.message) || e)))
-        + '</div>';
+      var m = String((e && e.message) || e);
+      flashIn(target.id, e && e.code==='pages'
+        ? '「'+esc(name)+'」は'+npages+'ページあります（上限'+MAX_PAGES+'）。全体表のページだけのPDFにしてください。'
+        : (/Failed to fetch|import|Cannot find|dynamically imported|Unexpected token|Loading/i.test(m) && !/Invalid PDF|PasswordException|format/i.test(m)
+           ? 'PDFを読む部品を読み込めませんでした。このページと同じ場所に vendor/pdf.min.mjs と vendor/pdf.worker.min.mjs を置いてください。置かなくても、Excelからの貼り付け・CSVの読み込みはそのまま使えます。'
+           : (/Password/i.test(m) ? '「'+esc(name)+'」はパスワードで守られています。パスワードを外した版を使うか、Excelからの貼り付けをお使いください。'
+              : '「'+esc(name)+'」をPDFとして読めませんでした（'+esc(m)+'）。壊れているか、PDFではないファイルです。別のファイルを選ぶか、Excelからの貼り付けをお使いください。')), false);
     });
   };
   fr.readAsArrayBuffer(file);
 }
 (function(){
-  /* 読み込み先は「押したボタン」「ドロップした欄」で決める。
-     フォーカス位置で推測すると、ボタンを押した時点でフォーカスがボタンに移るため
-     常に今回の欄に入ってしまう（以前の不具合）。 */
   var inp = $('#pdfFile'), pending = null;
 
   $$('[data-pdf]').forEach(function(btn){
@@ -745,28 +952,41 @@ function readPdf(file, target){
   inp.addEventListener('change', function(){
     var f = inp.files[0], id = pending;
     inp.value = ''; pending = null;
-    if(f && id) readPdf(f, $('#'+id));
+    if(f && id) readFile(f, $('#'+id));
   });
 
+  function hasFiles(e){
+    var t = e.dataTransfer && e.dataTransfer.types;
+    return !!t && Array.prototype.indexOf.call(t, 'Files')>=0;
+  }
   $$('.feed').forEach(function(zone){
     var depth = 0;
-    zone.addEventListener('dragenter', function(e){ e.preventDefault(); depth++; zone.classList.add('over'); });
-    zone.addEventListener('dragover',  function(e){ e.preventDefault(); });
-    zone.addEventListener('dragleave', function(){ if(--depth<=0){ depth=0; zone.classList.remove('over'); } });
+    zone.addEventListener('dragenter', function(e){ if(!hasFiles(e)) return; e.preventDefault(); depth++; zone.classList.add('over'); });
+    zone.addEventListener('dragover',  function(e){ if(hasFiles(e)) e.preventDefault(); });
+    zone.addEventListener('dragleave', function(e){ if(!hasFiles(e)) return; if(--depth<=0){ depth=0; zone.classList.remove('over'); } });
     zone.addEventListener('drop', function(e){
+      if(!hasFiles(e)) return;                       // 文字のドラッグは、欄の普通の動作に任せる
       e.preventDefault(); depth=0; zone.classList.remove('over');
-      var f = e.dataTransfer && e.dataTransfer.files[0];
-      if(f) readPdf(f, $('#'+zone.getAttribute('data-target')));
+      var fs = e.dataTransfer.files, id = zone.getAttribute('data-target');
+      if(fs && fs[0]){
+        readFile(fs[0], $('#'+id));
+        if(fs.length>1) setTimeout(function(){ $('#msg-'+id).insertAdjacentHTML('beforeend', '<div class="flash bad">'+fs.length+'個のファイルが落とされました。読み込んだのは最初の1個だけです。</div>'); }, 0);
+      }
     });
   });
 
-  /* 欄の外に落としたPDFをブラウザが開いてしまわないようにする */
-  ['dragover','drop'].forEach(function(ev){
-    window.addEventListener(ev, function(e){
-      if(!e.target.closest || !e.target.closest('.feed')) e.preventDefault();
-    });
+  /* 欄の外に落としたファイルを、ブラウザが開いてしまわないようにする */
+  window.addEventListener('dragover', function(e){
+    if(hasFiles(e) && !(e.target.closest && e.target.closest('.feed'))) e.preventDefault();
+  });
+  window.addEventListener('drop', function(e){
+    if(!hasFiles(e) || (e.target.closest && e.target.closest('.feed'))) return;
+    e.preventDefault();
+    msg('ファイルを欄の外に落としたため、読み込んでいません。読み込む欄（'+(currentMode()==='two' ? '前回・今回' : '帳票データ')+'）の上に落とすか、欄の「ファイルを読み込む」ボタンを使ってください。', false);
   });
 })();
+
+refreshAll();
 
 /* ══ 13. 機能を足すための受け口（window.GS） ─────────────────
    機能ファイル（js/features/*.js）はここだけを通して本体とやり取りする。
