@@ -244,7 +244,21 @@ function ensureDialog(){
     +   '</div>'
     + '</div>'
     + '<div class="pc-body"></div>'
-    + '<div class="pc-foot"><div class="pc-foot-row"><span class="hint pc-keys">← → で前後の児童　Esc で閉じる</span></div></div>'
+    + '<div class="pc-foot">'
+    +   '<div class="pc-foot-row">'
+    +     '<button type="button" class="btn ghost sm" data-pc-print aria-expanded="false" aria-controls="pc-popt">面談・ケース会議用に印刷</button>'
+    +     '<span class="hint pc-keys">← → で前後の児童　Esc で閉じる</span>'
+    +   '</div>'
+    +   '<div class="pc-popt" id="pc-popt" hidden>'
+    +     '<fieldset class="pc-pf"><legend>個票に入れるもの</legend>'
+    +       '<label><input type="radio" name="pc-pname" value="no" checked> 番号だけ</label>'
+    +       '<label><input type="radio" name="pc-pname" value="name"> 氏名を入れる<span class="pc-pf-note"></span></label>'
+    +     '</fieldset>'
+    +     '<button type="button" class="btn sm" data-pc-print-go>印刷する</button>'
+    +     '<button type="button" class="btn ghost sm" data-pc-print-x>やめる</button>'
+    +     '<p class="hint pc-pnote">A4縦1枚。題名（PDFに保存するときのファイル名）には氏名を入れない。</p>'
+    +   '</div>'
+    + '</div>'
     + '<p class="sr" role="status" aria-live="polite"></p>';
   (document.getElementById('ft-pupil') || document.body).appendChild(dlg);
   ui.title = dlg.querySelector('#pc-title');
@@ -254,8 +268,17 @@ function ensureDialog(){
   ui.next  = dlg.querySelector('[data-pc-step="1"]');
   ui.pos   = dlg.querySelector('.pc-pos');
   ui.live  = dlg.querySelector('[role="status"]');
+  ui.printBtn = dlg.querySelector('[data-pc-print]');
+  ui.popt     = dlg.querySelector('#pc-popt');
+  ui.rNo      = dlg.querySelector('input[name="pc-pname"][value="no"]');
+  ui.rName    = dlg.querySelector('input[name="pc-pname"][value="name"]');
+  ui.nameNote = dlg.querySelector('.pc-pf-note');
   dlg.addEventListener('click', onDialogClick);
   dlg.addEventListener('keydown', onDialogKey);
+  dlg.addEventListener('cancel', function(e){
+    // 印刷の選択を開いているときの Esc は、選択だけを閉じる
+    if(!ui.popt.hidden){ e.preventDefault(); hidePrint(true); }
+  });
   dlg.addEventListener('close', onClose);
   return dlg;
 }
@@ -271,13 +294,14 @@ function show(i, announce){
   ui.prev.disabled = !pv; ui.next.disabled = !nx;
   ui.prev.setAttribute('aria-label', pv ? '前の児童（番号'+pv.no+'）' : '前の児童');
   ui.next.setAttribute('aria-label', nx ? '次の児童（番号'+nx.no+'）' : '次の児童');
+  hidePrint(false);   // 別の児童を印刷しないように、選択は閉じる
   dlg.scrollTop = 0;
   if(!dlg.open) return;
-  // 端に来て押したボタンが使えなくなったら反対側へ、描き直しで消えた要素にいたら見出しへ
+  // 端に来て押したボタンが使えなくなったら反対側へ、描き直しや選択を閉じて消えた要素にいたら見出しへ
   if((was === ui.next || was === ui.prev) && was.disabled){
     var other = was === ui.next ? ui.prev : ui.next;
     (other.disabled ? ui.title : other).focus();
-  } else if(!dlg.contains(document.activeElement)) ui.title.focus();
+  } else if(!dlg.contains(document.activeElement) || !shown(document.activeElement)) ui.title.focus();
   if(announce && document.activeElement !== ui.title) ui.live.textContent = '番号'+p.no+'の個人カルテ（'+(i+1)+'人目／'+n+'人）';
 }
 
@@ -288,6 +312,10 @@ function step(d){
 }
 /* ← → で前後の児童へ。入力欄（印刷の選択など）の中では矢印キーを横取りしない */
 function onDialogKey(e){
+  if((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'p' || e.key === 'P')){
+    // ブラウザの印刷（Ctrl+P）の代わりに、氏名の有無を選ぶ個票の印刷へ
+    e.preventDefault(); showPrint(); return;
+  }
   if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
   if(e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
   if(e.target && e.target.closest && e.target.closest('input,select,textarea,[contenteditable]')) return;
@@ -313,6 +341,7 @@ function open(no){
 }
 
 function onClose(){
+  hidePrint(false);
   if(jumping){ jumping = false; opener = null; return; }
   var el = opener; opener = null;
   if(!shown(el) && openerNo != null){
@@ -335,6 +364,9 @@ function onDialogClick(e){
   if(!b || !dlg.contains(b)) return;
   if(b.hasAttribute('data-pc-close')) dlg.close();
   else if(b.hasAttribute('data-pc-step')) step(+b.getAttribute('data-pc-step'));
+  else if(b.hasAttribute('data-pc-print')){ if(ui.popt.hidden) showPrint(); else hidePrint(true); }
+  else if(b.hasAttribute('data-pc-print-go')) doPrint();
+  else if(b.hasAttribute('data-pc-print-x')) hidePrint(true);
   else if(b.hasAttribute('data-pc-go')) jump(b.getAttribute('data-pc-go'), b.getAttribute('data-pc-id'));
 }
 
@@ -370,6 +402,125 @@ function reveal(el){
       if(el.hidden && b && b.getAttribute(s[1]) !== 'true') b.click();
     });
   if(el.hidden) el.hidden = false;   // 絞り込みの作りが変わったときの最後の手段
+}
+
+/* ══ 印刷：面談・ケース会議用の個票（A4縦1枚） ══
+   氏名は「氏名を入れる」を選んだときだけ入れる（既定は番号だけ、開くたびに番号だけへ戻す）。
+   題名は PDF に保存するときのファイル名になるので、氏名は入れない。 */
+function showPrint(){
+  var a = GS.analysis, p = a && a.pupils[cur];
+  if(!p || !dlg || !dlg.open) return;
+  ui.popt.hidden = false;
+  ui.printBtn.setAttribute('aria-expanded', 'true');
+  ui.rNo.checked = true;
+  ui.rName.disabled = !p.name;
+  ui.nameNote.textContent = p.name ? '' : '（氏名が入力されていない）';
+  ui.rNo.focus();
+}
+function hidePrint(focusBack){
+  if(!ui.popt || ui.popt.hidden) return;
+  ui.popt.hidden = true;
+  ui.printBtn.setAttribute('aria-expanded', 'false');
+  if(focusBack) ui.printBtn.focus();
+}
+function doPrint(){
+  var a = GS.analysis, p = a && a.pupils[cur];
+  if(!p) return;
+  var withName = ui.rName.checked && !!p.name;
+  var html = fitA4(a, p, withName);
+  hidePrint(true);
+  GS.printHTML(html, '個人カルテ 番号'+p.no);
+}
+function today(){ var d = new Date(); return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日'; }
+
+/* 版面（190×275mm）に収まるか、画面の外で一度組んで測る。はみ出すときは zoom で縮め、
+   縮めた分だけ幅と高さを広げて組み直す（記録欄が残りの高さを埋める） */
+var PAGE_W = 190, PAGE_H = 275;
+function fitA4(a, p, withName){
+  var probe = document.createElement('div');
+  probe.className = 'pc-measure';
+  probe.setAttribute('aria-hidden', 'true');
+  probe.innerHTML = printDoc(a, p, withName, 1, true);
+  (document.getElementById('ft-pupil') || document.body).appendChild(probe);
+  var hp = probe.firstElementChild.getBoundingClientRect().height, limit = PAGE_H * 96 / 25.4;
+  probe.parentNode.removeChild(probe);
+  var z = hp > limit ? Math.max(0.6, Math.floor(limit / hp * 100) / 100) : 1;
+  return printDoc(a, p, withName, z, false);
+}
+function printDoc(a, p, withName, z, natural){
+  var c = concernOf(a, p), x = pairOf(a, p), pp = x ? x.a : null;
+  var plans = plansFor(a, p), exs = exercisesFor(a, p), h = [];
+  var size = z < 1 ? ' style="zoom:'+z+';width:'+(PAGE_W/z).toFixed(2)+'mm;height:'+(PAGE_H/z).toFixed(2)+'mm"' : '';
+  h.push('<div class="pc-print'+(natural ? ' pc-natural' : '')+'"'+size+'>');
+
+  h.push('<div class="pc-p-head"><div class="pc-p-ttl">個人カルテ<small>面談・ケース会議用</small></div>'
+    + '<div class="pc-p-date">'+today()+' 印刷</div></div>');
+  var mv = x ? moveText(pp.group, p.group) : '';
+  h.push('<div class="pc-p-id"><span class="pc-p-no">番号 '+esc(p.no)+'</span>'
+    + (withName && p.name ? '<span class="pc-p-nm">'+esc(p.name)+'</span>' : '')
+    + '<span class="pc-p-tag">'+esc(p.group)+(p.est ? '（推定）' : '')+'</span>'
+    + (c ? '<span class="pc-p-tag">所見 '+LV_NAME[c.lv]+'</span>' : '')
+    + '<span>学校生活意欲 '+esc(p.s.will)+'／36</span><span>対人スキル '+esc(p.s.skill)+'／64</span>'
+    + (x ? '<span>前回 '+esc(pp.group)+' → 今回 '+esc(p.group)+(mv ? '（'+mv+'）' : '')+'</span>' : '')
+    + '</div>');
+
+  // 所見 ｜ 8領域
+  h.push('<div class="pc-p-cols"><section><h3>所見</h3>');
+  if(!c) h.push('<p>機械的な基準による所見はない。</p>');
+  else h.push('<ul class="pc-p-find">'+c.findings.map(function(f){
+    return '<li><span>'+LV_NAME[f.lv]+'</span><span>'+esc(f.t)+'</span></li>'; }).join('')+'</ul>');
+  h.push('</section><section><h3>8領域の得点</h3>'
+    + '<p class="pc-p-key"><span><i class="pc-p-lb"></i>本人</span><span><i class="pc-p-la"></i>学級平均</span>'
+    + '<span><i class="pc-p-ln"></i>全国平均</span>'+(x ? '<span>右端は前回比</span>' : '')+'</p>');
+  GS.DOMAINS.forEach(function(d){
+    var v = p.s[d.key], m = a.means[d.key], n = a.norms[d.key];
+    h.push('<div class="pc-p-dom'+(d.rev ? ' rev' : '')+(x ? ' cmp' : '')+'">'
+      + '<span>'+esc(d.name)+(d.rev ? '<small>低いほど良い</small>' : '')+'</span>'
+      + '<span class="pc-p-trk"><i class="pc-p-bar" style="width:'+pct(v, d.max)+'%"></i>'
+      + (num(n) ? '<i class="pc-p-nat" style="left:'+pct(n, d.max)+'%"></i>' : '')
+      + '<i class="pc-p-avg" style="left:'+pct(m, d.max)+'%"></i></span>'
+      + '<span class="pc-p-v">'+esc(v)+'／'+d.max+'</span>'
+      + '<span class="pc-p-s">学級 '+r1(m)+'・全国 '+(num(n) ? r1(n) : '—')+'</span>'
+      + (x ? '<span class="pc-p-v">'+delta(v - pp.s[d.key], !!d.rev)+'</span>' : '')+'</div>');
+  });
+  h.push('<p class="pc-p-note">学校生活意欲 '+esc(p.s.will)+'／36（学級 '+r1(a.means.will)+'）　'
+    + '対人スキル '+esc(p.s.skill)+'／64（学級 '+r1(a.means.skill)+'）。被侵害とネットいじめは低いほど良い。</p>'
+    + '</section></div>');
+
+  // 39項目
+  h.push('<section><h3>39項目の素点<small>数字＝素点（1〜4）　▲＝該当（肯定項目は2点以下、逆転項目16〜23は3点以上）'
+    + (x ? '　前＝前回の素点' : '')+'　学級＝同じ項目に該当した人数</small></h3>'
+    + '<div class="pc-p-items'+(x ? ' cmp' : '')+'">');
+  GS.DOMAINS.forEach(function(d){
+    h.push('<div class="pc-p-grp"><h4>'+esc(d.name)+' '+esc(p.s[d.key])+'／'+d.max+(d.rev ? '（逆転項目・低いほど良い）' : '')+'</h4>');
+    for(var i=d.from; i<=d.to; i++){
+      var v = p.v[i-1], hit = GS.isFlag(i, v);
+      h.push('<div class="pc-p-it'+(hit ? ' hit' : '')+'"><span class="n">'+i+'</span><span>'+esc(GS.ITEMS[i-1])+'</span>'
+        + '<span class="v">'+(hit ? '▲' : '')+esc(v)+'</span>'
+        + (x ? '<span class="s">前'+esc(pp.v[i-1])+'</span>' : '')
+        + '<span class="s">学級'+a.fc(i)+'</span></div>');
+    }
+    h.push('</div>');
+  });
+  h.push('</div></section>');
+
+  // 関係する手立て
+  h.push('<div class="pc-p-cols"><section><h3>関係する実行策（STEP 03）</h3>');
+  if(!plans.length) h.push('<p>対象に入っている実行策はない。</p>');
+  else h.push('<ul class="pc-p-list">'+plans.map(function(y){
+    return '<li><span class="pc-p-ph">PHASE '+y.phase.id+'</span>'+esc(y.it.t)
+      + (y.it.targetLabel && y.it.targetLabel !== '対象' ? '（'+esc(y.it.targetLabel)+'）' : '')+'</li>'; }).join('')+'</ul>');
+  h.push('</section><section><h3>関係するエクササイズ</h3>');
+  if(!exs.length) h.push('<p>該当した項目に対応するエクササイズはない。</p>');
+  else h.push('<ul class="pc-p-list">'+exs.slice(0, EX_FIRST).map(function(e){
+    return '<li><span class="pc-p-ph">'+esc(e.r.x.type)+'</span>'+esc(e.r.x.name)+'（項目'+e.mine.join('・')+'）</li>'; }).join('')
+    + (exs.length > EX_FIRST ? '<li>ほかに'+(exs.length - EX_FIRST)+'件（STEP 03 を参照）</li>' : '')+'</ul>');
+  h.push('</section></div>');
+
+  h.push('<section class="pc-p-memo"><h3>記録（面談・会議で）</h3><div class="pc-p-lines"></div></section>');
+  h.push('<p class="pc-p-foot">校内限り・取扱注意。数値は児童本人の回答（自己報告）、所見は機械的な基準による目安で、判断は校内の組織で行う。不要になったら細断する。</p>');
+  h.push('</div>');
+  return h.join('');
 }
 
 /* ══ 入口：STEP 02 の [data-no]（所見カード・全員の得点表の行・前回比較のリスト） ══ */
