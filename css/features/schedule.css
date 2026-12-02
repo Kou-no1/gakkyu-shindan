@@ -1,0 +1,82 @@
+/* 実行カレンダー（schedule）— このファイルは担当だけが編集する。色・余白は css/app.css の変数（--ink, --accent など）を使う */
+.sc-root .sc-h3{margin-top:30px;padding-top:20px;border-top:1px solid var(--rule-soft)}
+.sc-ctl{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:flex-end;margin:16px 0 14px}
+.sc-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-3)}
+.sc-f input[type=date],.sc-f select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:var(--r);padding:6px 10px;min-height:36px}
+.sc-f.sc-ck{flex-direction:row;align-items:center;gap:8px;font-size:13.5px;color:var(--ink-2);min-height:36px}
+.sc-f.sc-ck input{width:18px;height:18px}
+.sc-ctl :focus-visible,.sc-root button:focus-visible,.sc-scroll:focus-visible,.sc-num:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.sc-warn,.sc-root .sc-warn{margin:0 0 12px;padding:10px 14px;border:1px solid var(--warn);background:var(--warn-soft);color:var(--ink);border-radius:var(--r);font-size:13.5px;line-height:1.75}
+.sc-scroll{overflow-x:auto;border:1px solid var(--rule-soft);border-radius:var(--r);background:var(--surface)}
+.sc-table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.65;min-width:760px}
+.sc-table th,.sc-table td{border-bottom:1px solid var(--rule-soft);padding:8px 10px;text-align:left;vertical-align:top;color:var(--ink-2)}
+.sc-table thead th{background:var(--surface-sunk);color:var(--ink-3);font-size:12px;font-weight:600;white-space:nowrap;position:sticky;top:0}
+.sc-table tbody th{white-space:nowrap;color:var(--ink);font-weight:600}
+.sc-table tr:last-child th,.sc-table tr:last-child td{border-bottom:0}
+.sc-table tr.sc-rv>*{background:var(--accent-soft)}
+.sc-wn{display:block;font-family:var(--f-data)}
+.sc-wd{display:block;font-size:11.5px;font-weight:400;color:var(--ink-3);font-family:var(--f-data)}
+.sc-sub{display:block;font-size:11.5px;font-weight:400;color:var(--ink-3);line-height:1.5}
+.sc-d{font-family:var(--f-data);font-size:12px;color:var(--ink-3);white-space:nowrap}
+.sc-mute{color:var(--ink-3)}
+.sc-act{display:flex;gap:6px;align-items:baseline;margin-bottom:4px}
+.sc-ph{flex:none;font-family:var(--f-mono);font-size:10.5px;padding:0 5px;border-radius:2px;background:var(--surface-sunk);color:var(--ink-3);border:1px solid var(--rule-soft)}
+.sc-tag{display:inline-block;font-family:var(--f-data);font-size:11px;padding:0 6px;border-radius:2px;border:1px solid var(--rule);background:var(--surface);color:var(--ink-2)}
+.sc-tag-rv{border-color:var(--accent);background:var(--accent-soft);color:var(--deep)}
+.sc-link{all:unset;box-sizing:border-box;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:3px;text-align:left;font-size:13px;line-height:1.65}
+.sc-link:hover{color:var(--deep)}
+.sc-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sc-btns{margin:14px 0 6px}
+.sc-qs{font-size:14px;color:var(--ink-2);margin:8px 0 6px;padding-left:1.4em}
+.sc-in{min-width:520px}
+.sc-num{width:5.5em;font:inherit;font-family:var(--f-data);font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:var(--r);padding:5px 8px;min-height:34px}
+.sc-chart{margin:16px 0 4px}
+.sc-svg{display:block;width:100%;max-width:680px;height:auto}
+.sc-grid{stroke:var(--rule-soft);stroke-width:1}
+.sc-axis{fill:var(--ink-3);font-family:var(--f-data);font-size:11px}
+.sc-ln{fill:none;stroke-width:2;stroke-linejoin:round}
+.sc-ln0{stroke:var(--accent)}
+.sc-ln1{stroke:var(--alert);stroke-dasharray:6 3}
+.sc-ln2{stroke:var(--deep);stroke-dasharray:2 3}
+.sc-mk0{fill:var(--accent)}
+.sc-mk1{fill:var(--alert)}
+.sc-mk2{fill:var(--deep)}
+.sc-legend{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:6px 0 0;padding:0;font-size:12.5px;color:var(--ink-2)}
+.sc-legend li{display:flex;align-items:center;gap:6px}
+
+/* 狭い幅：週の表を縦に並べる */
+@media (max-width:720px){
+  .sc-scroll{overflow:visible;border:0;background:transparent}
+  .sc-table,.sc-in{min-width:0}
+  .sc-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .sc-table,.sc-table tbody,.sc-table tr,.sc-table th,.sc-table td{display:block;width:100%}
+  .sc-table tr{border:1px solid var(--rule-soft);border-radius:var(--r);background:var(--surface);margin-bottom:10px;padding:4px 0}
+  .sc-table tbody th{display:flex;gap:10px;align-items:baseline;border-bottom:1px solid var(--rule-soft)}
+  .sc-table td{border-bottom:0;padding:4px 10px}
+  .sc-table td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--ink-3)}
+  .sc-table tr.sc-rv{background:var(--accent-soft)}
+}
+
+/* 印刷物（GS.printHTML の中身。画面には出ない） */
+.sc-pr{background:var(--paper);color:var(--ink);font-family:var(--f-body);line-height:1.5}
+.sc-pr h1{font-size:15pt;margin:0 0 4mm;font-weight:700}
+.sc-pr h1 span{font-size:9pt;font-weight:400;margin-left:8mm;color:var(--ink-2)}
+.sc-pr table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8pt}
+.sc-pr th,.sc-pr td{border:1px solid var(--ink-3);padding:1mm 1.6mm;text-align:left;vertical-align:top;line-height:1.35;overflow-wrap:anywhere}
+.sc-pr thead th{background:var(--surface-sunk);font-size:8pt}
+.sc-pr tbody th span{font-weight:400;font-size:7pt;color:var(--ink-2)}
+.sc-pr-cal th:nth-child(1){width:17mm}
+.sc-pr-cal th:nth-child(2){width:78mm}
+.sc-pr-cal th:nth-child(3){width:62mm}
+.sc-pr-cal th:nth-child(4){width:50mm}
+.sc-pr-cal th:nth-child(5){width:28mm}
+.sc-pr-n{font-size:7.5pt;margin:2.5mm 0 0;color:var(--ink-2)}
+.sc-pr-sheet h1{font-size:20pt;margin-bottom:10mm}
+.sc-pr-who{font-size:12pt;margin:0 0 10mm}
+.sc-pr-lead{font-size:12pt;margin:0 0 6mm}
+.sc-pr-sheet ol{list-style:decimal;padding-left:8mm;margin:0 0 12mm}
+.sc-pr-sheet li{font-size:14pt;margin-bottom:12mm;padding-bottom:3mm;border-bottom:1px solid var(--ink-3)}
+.sc-pr-q{display:block;margin-bottom:4mm}
+.sc-pr-a{display:block;text-align:right;font-size:14pt;letter-spacing:.05em}
+.sc-pr-box{height:60mm;border:1px solid var(--ink-3)}

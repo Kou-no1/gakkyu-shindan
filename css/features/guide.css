@@ -1,0 +1,80 @@
+/* 使い方ガイド・用語集（guide）— このファイルは担当だけが編集する。色・余白は css/app.css の変数（--ink, --accent など）を使う */
+
+/* ── はじめての方へ ── */
+.gd-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin:18px 0 6px}
+.gd-panel{flex:1 1 360px;min-width:0;background:var(--surface);border:1px solid var(--rule);border-radius:var(--r)}
+.gd-sum{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:10px 14px;cursor:pointer;list-style:none;color:var(--ink)}
+.gd-sum::-webkit-details-marker{display:none}
+.gd-sum::before{content:"+";font-family:var(--f-mono);color:var(--accent);width:1em;flex:none}
+.gd-panel[open] > .gd-sum::before{content:"\2212"}
+.gd-sum-t{font-family:var(--f-disp);font-size:15px;font-weight:600}
+.gd-sum-s{font-size:12.5px;color:var(--ink-2)}
+.gd-sum:focus-visible,.gd-q:focus-visible,.gd-qi:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gd-body{padding:4px 16px 16px;border-top:1px solid var(--rule-soft);font-size:13.5px;line-height:1.8;color:var(--ink)}
+.gd-h{font-family:var(--f-disp);font-size:14px;margin:16px 0 4px;color:var(--deep)}
+.gd-p{margin:0}
+.gd-note{margin:8px 0 0;font-size:12px;color:var(--ink-3)}
+.gd-steps{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.gd-steps li{display:flex;flex-direction:column;gap:2px;padding:9px 11px;background:var(--surface-sunk);border-radius:var(--r);line-height:1.6}
+.gd-sn{font-family:var(--f-disp);font-weight:600;color:var(--deep)}
+.gd-st{font-family:var(--f-data);font-size:12px;color:var(--accent-ink,var(--accent))}
+.gd-sd{font-size:12.5px;color:var(--ink-2)}
+.gd-ul{margin:4px 0 0;padding-left:1.3em}
+.gd-ul li{margin:3px 0}
+.gd-try{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:14px}
+.gd-try-s{font-size:12.5px;color:var(--accent)}
+.gd-tools{display:flex;flex-wrap:wrap;gap:8px}
+
+/* ── 画面の中の「?」 ── */
+.gd-q{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;box-sizing:border-box;
+  min-width:18px;height:18px;margin:0 0 0 4px;padding:0;border:1px solid var(--rule-strong,var(--rule));border-radius:50%;
+  background:var(--surface);color:var(--accent);font:600 11px/1 var(--f-data);cursor:pointer}
+.gd-q:hover{background:var(--accent-soft);border-color:var(--accent)}
+
+/* ── 用語集 ── */
+.gd-dlg{box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);
+  padding:0;border:1px solid var(--rule);border-radius:var(--r);background:var(--surface);color:var(--ink);
+  overflow:hidden;flex-direction:column}
+.gd-dlg[open]{display:flex}
+.gd-dlg::backdrop{background:rgba(0,0,0,.45)}
+.gd-dh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--rule-soft)}
+.gd-dh h2{margin:0;font-family:var(--f-disp);font-size:18px;color:var(--deep)}
+.gd-sr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 16px;border-bottom:1px solid var(--rule-soft);background:var(--surface-sunk)}
+.gd-sl{font-size:12.5px;color:var(--ink-2)}
+.gd-qi{flex:1 1 200px;min-width:0;box-sizing:border-box;padding:7px 10px;font:inherit;font-size:14px;color:var(--ink);
+  background:var(--surface);border:1px solid var(--rule);border-radius:var(--r)}
+.gd-cnt{font-family:var(--f-data);font-size:12px;color:var(--ink-3)}
+.gd-list{overflow-y:auto;padding:4px 16px 8px;flex:1 1 auto;-webkit-overflow-scrolling:touch}
+.gd-term{padding:14px 0;border-bottom:1px solid var(--rule-soft);font-size:13.5px;line-height:1.85}
+.gd-term[hidden]{display:none}
+.gd-term p{margin:6px 0 0}
+.gd-th{margin:0;font-family:var(--f-disp);font-size:15px;color:var(--deep)}
+.gd-th:focus{outline:none}
+.gd-th:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.gd-hit{background:var(--accent-soft);margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:var(--r)}
+.gd-tool{padding:8px 10px;background:var(--accent-soft);border-left:3px solid var(--accent);border-radius:var(--r)}
+.gd-tk{display:inline-block;margin-right:.6em;font-family:var(--f-data);font-size:11.5px;font-weight:600;color:var(--accent-ink,var(--accent))}
+.gd-tl{margin:8px 0 0;padding-left:1.3em}
+.gd-tl li{margin:2px 0}
+.gd-none{margin:0;padding:18px 16px;color:var(--ink-2);font-size:13.5px}
+.gd-none[hidden]{display:none}
+.gd-foot{margin:0;padding:10px 16px;border-top:1px solid var(--rule-soft);font-size:11.5px;line-height:1.7;color:var(--ink-3)}
+
+@media (max-width:720px){
+  .gd-steps{grid-template-columns:1fr 1fr}
+}
+@media (max-width:480px){
+  .gd-steps{grid-template-columns:1fr}
+  .gd-dlg{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
+}
+
+/* ── 同僚への紹介用の1枚（GS.printHTML に渡す） ── */
+.gd-sheet{box-sizing:border-box;max-width:180mm;margin:0 auto;padding:6mm 0;font-family:var(--f-body);font-size:10.5pt;line-height:1.75;color:var(--ink);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.gd-sheet h1{margin:0 0 2mm;font-family:var(--f-disp);font-size:20pt;color:var(--deep);border-bottom:.5mm solid var(--deep);padding-bottom:2mm}
+.gd-sheet h2{margin:5mm 0 1mm;font-family:var(--f-disp);font-size:12pt;color:var(--deep)}
+.gd-sheet p,.gd-sheet ul,.gd-sheet ol{margin:0}
+.gd-sheet ul,.gd-sheet ol{padding-left:1.4em}
+.gd-sheet li{margin:.6mm 0}
+.gd-sheet .gd-sl1{font-size:11pt;color:var(--ink-2)}
+@media print{.gd-sheet{break-inside:avoid}}

@@ -1,0 +1,13 @@
+{
+  "name": "gakkyu-shindan-note",
+  "version": "0.0.0",
+  "private": true,
+  "description": "学級診断ノート。依存パッケージなし。ここにあるのはテストの実行用 scripts だけ。",
+  "scripts": {
+    "test": "node --test tests/core.test.cjs && node tests/audit.cjs",
+    "unit": "node --test tests/core.test.cjs",
+    "audit": "node tests/audit.cjs",
+    "e2e": "node tests/e2e.cjs",
+    "fixtures": "NODE_PATH=$(npm root -g) node tests/fixtures/make-fixtures.cjs"
+  }
+}
