@@ -171,6 +171,8 @@ p{margin:0 0 .8em}
 a{color:var(--accent)}
 button{font-family:inherit;font-size:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+[tabindex="-1"]:focus-visible{outline-offset:4px}
+.btn:focus-visible,.meter :focus-visible{box-shadow:0 0 0 2px var(--paper)}
 .num{font-family:var(--f-data);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 .sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 
@@ -191,7 +193,7 @@ button{font-family:inherit;font-size:inherit;cursor:pointer}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(111,216,180,.55)}70%{box-shadow:0 0 0 7px rgba(111,216,180,0)}100%{box-shadow:0 0 0 0 rgba(111,216,180,0)}}
 @media (prefers-reduced-motion:reduce){.dot{animation:none}}
 .meter b{font-weight:400;color:var(--band-strong)}
-.meter .sep{color:var(--band-line)}
+.meter .sep{color:var(--band-ink-2)}
 .meter .tallies{display:flex;gap:12px;margin-left:auto;align-items:center;flex-wrap:wrap}
 .meter .tally-set{display:inline-flex;gap:12px}
 .meter .tally{font-family:var(--f-data);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -212,37 +214,75 @@ button{font-family:inherit;font-size:inherit;cursor:pointer}
 
 /* ── ヘッダ ───────────────── */
 .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-header.hero{padding:52px 0 34px}
+header.hero{padding:52px 0 30px}
 .eyebrow{font-size:11.5px;letter-spacing:.22em;color:var(--ink-3);margin-bottom:18px}
 h1{font-family:var(--f-disp);font-size:clamp(30px,5.2vw,46px);letter-spacing:.02em;line-height:1.28}
 h1 em{font-style:normal;color:var(--accent)}
 .lede{margin-top:16px;max-width:44em;color:var(--ink-2);font-size:15.5px}
 
-/* ── ステップ・レール ───────────────── */
+/* ── 手順ナビ（スクロールしても送信計器の下に追従する）と、「この画面で分かること」 ───────────────── */
+.skip{position:absolute;left:8px;top:-80px;z-index:100;background:var(--deep);color:var(--on-deep);
+  padding:10px 16px;border-radius:var(--r);font-size:14px;text-decoration:none}
+.skip:focus{top:8px}
 nav.rail{
+  position:sticky;top:var(--meter-h,0px);z-index:40;
   display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
   background:var(--rule);border:1px solid var(--rule);border-radius:var(--r);
-  margin:30px 0 0;overflow:hidden;
+  margin:0;overflow:hidden;box-shadow:var(--shadow);
 }
 nav.rail button{
-  background:var(--surface);border:0;padding:13px 14px;text-align:left;
-  display:flex;gap:11px;align-items:baseline;color:var(--ink-2);
+  position:relative;background:var(--surface);border:0;padding:8px 14px;min-height:56px;text-align:left;
+  display:flex;gap:11px;align-items:center;color:var(--ink-2);
   transition:background .12s;
 }
-nav.rail button:hover{background:var(--hover)}
-nav.rail button[aria-current="true"]{background:var(--deep);color:var(--on-deep)}
-nav.rail button[aria-current="true"] .rn{color:inherit}
-nav.rail button[disabled]{opacity:.42;cursor:default}
+nav.rail button:hover:not([disabled]):not([aria-current="step"]){background:var(--hover)}
+nav.rail button .rt{flex:1;min-width:0}
+nav.rail button[aria-current="step"]{background:var(--deep);color:var(--on-deep)}
+nav.rail button[aria-current="step"] .rn{color:inherit}
+nav.rail button[aria-current="step"] .rs{opacity:1}
+nav.rail button[disabled]{cursor:default;color:var(--ink-3);background:var(--surface-sunk)}
+nav.rail button:focus-visible{outline-offset:-5px}
+nav.rail button[aria-current="step"]:focus-visible{outline-color:var(--on-deep)}
+/* 現在地と済みは、色だけでなく文字でも示す */
+.rm{margin-left:auto;font-family:var(--f-data);font-size:11px;letter-spacing:.08em;flex:none;color:var(--ink-3)}
+button[data-state="current"] .rm::after{content:"今ここ"}
+button[data-state="done"] .rm::after{content:"済み"}
+button[data-state="done"] .rm{color:var(--accent-ink)}
+button[data-state="done"]{box-shadow:inset 0 -3px 0 var(--accent)}
+button[data-state="locked"] .rm::after{content:"診断後"}
+nav.rail button[aria-current="step"] .rm{color:inherit}
 .rn{font-family:var(--f-data);font-size:11px;letter-spacing:.1em;color:var(--ink-3);flex:none}
 .rt{font-size:14px}
-.rs{display:block;font-size:11.5px;color:inherit;opacity:.66;line-height:1.5}
+.rs{display:block;font-size:11.5px;color:inherit;line-height:1.5}
+nav.rail button:not([aria-current="step"]):not([disabled]) .rs{color:var(--ink-2)}
 
-main{padding:34px 0 90px}
+.steplead{padding:16px 0 0;scroll-margin-top:calc(var(--meter-h,0px) + var(--rail-h,56px) + 8px)}
+.steplead:focus{outline:none}
+.sl-txt{margin:0;font-size:13.5px;line-height:1.75;color:var(--ink-2)}
+.sl-k{font-weight:400;color:var(--deep);margin-right:12px;font-size:12px;letter-spacing:.08em;white-space:nowrap}
+.sl-k::before{content:"";display:inline-block;width:10px;height:2px;background:var(--accent);vertical-align:middle;margin-right:8px}
+.sl-alert{display:none}
+.steplead[data-step="1"] .sl-alert:not(:empty){
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px;padding:10px 16px;
+  background:var(--surface);border:1px solid var(--rule);border-left:4px solid var(--accent);border-radius:var(--r)}
+.steplead[data-step="1"] .sl-alert:has(.hot){background:var(--alert-soft);border-color:var(--alert);color:var(--alert-ink)}
+.al-n{font-family:var(--f-disp);color:var(--ink-2);white-space:nowrap}
+.al-n b{font-size:30px;font-weight:400;line-height:1;margin:0 2px 0 4px}
+.al-n .al-l{font-size:15px}
+.al-n .al-u{font-size:14px}
+.al-n.hot{color:var(--alert-ink)}
+.al-t{font-size:13.5px}
+.al-sub{font-size:12.5px;color:var(--ink-2);margin-left:auto}
+.sl-alert:has(.hot) .al-sub{color:var(--alert-ink)}
+.sl-alert .btn{background:var(--surface);color:var(--deep);border-color:var(--rule-strong)}
+.sl-alert .btn:hover{background:var(--hover);border-color:var(--accent)}
+
+main{padding:20px 0 90px}
 section.step{display:none}
 section.step.on{display:block}
 
 /* ── 共通パーツ ───────────────── */
-.card{background:var(--surface);border:1px solid var(--rule-soft);border-radius:var(--r);padding:22px 24px;margin-bottom:16px}
+.card{scroll-margin-top:calc(var(--meter-h,0px) + var(--rail-h,56px) + 12px);background:var(--surface);border:1px solid var(--rule-soft);border-radius:var(--r);padding:22px 24px;margin-bottom:16px}
 .card.sunk{background:transparent;border-style:dashed}
 h2{font-family:var(--f-disp);font-size:21px;letter-spacing:.02em;margin-bottom:6px}
 h2 .k{font-family:var(--f-data);font-size:11px;letter-spacing:.14em;color:var(--ink-3);display:block;margin-bottom:5px}
@@ -333,7 +373,7 @@ tbody tr:hover{background:var(--hover)}
 .phase{margin-bottom:8px}
 .phase-h{display:flex;gap:10px;align-items:baseline;padding:16px 0 8px;border-bottom:1px solid var(--rule)}
 .phase-h .pn{font-family:var(--f-data);font-size:11px;letter-spacing:.12em;color:var(--ink-3)}
-.phase-h .pt{font-family:var(--f-disp);font-size:18px}
+.phase-h .pt{font-family:var(--f-disp);font-size:18px;margin:0}
 .phase-h .pw{margin-left:auto;font-size:12px;color:var(--ink-3)}
 .act{border-bottom:1px solid var(--rule-soft);padding:15px 0}
 .act-h{display:flex;gap:9px;align-items:baseline}
@@ -393,20 +433,62 @@ tbody tr:hover{background:var(--hover)}
 footer{border-top:1px solid var(--rule);padding:24px 0 40px;font-size:12.5px;color:var(--ink-3)}
 
 @media (max-width:760px){
-  nav.rail{grid-template-columns:1fr 1fr}
+  .meter{position:static}
+  nav.rail{top:0}
+  nav.rail button{flex-direction:column;align-items:flex-start;gap:0;padding:7px 8px 6px;min-height:52px}
+  nav.rail .rs{display:none}
+  nav.rail .rt{font-size:13.5px}
+  .rm{position:absolute;right:6px;top:6px;margin:0;font-size:10px;letter-spacing:0}
+  .wrap{padding:0 14px}
+  .card{padding:18px 16px}
+  .al-sub{margin-left:0}
+  .meter-in{padding:6px 14px}
   .audit{grid-template-columns:1fr}
   .audit div:first-child{border-right:0;border-bottom:1px solid var(--rule)}
   .dom{grid-template-columns:7em 1fr 4.6em;font-size:12.5px}
   .flagrow{grid-template-columns:2.2em 1fr 4.5em 2.4em}
 }
+/* ── タップの的（指で触る端末と狭い画面では44px程度） ── */
+@media (pointer:coarse),(max-width:760px){
+  .btn,.btn.sm{min-height:44px}
+  .meter button,.meter select{min-height:40px}
+  label:has(>input[type=radio]),label:has(>input[type=checkbox]){display:inline-flex;align-items:center;gap:8px;min-height:44px}
+  input[type=radio],input[type=checkbox]{width:20px;height:20px}
+  .act-h{align-items:flex-start}
+  .act-h input[type=checkbox]{width:22px;height:22px;margin-top:11px}
+  .act-h label.at{display:block;min-height:44px;padding:9px 0;flex:1}
+  input[type=number],select{min-height:44px}
+}
+
+/* ── 動きを減らす設定を尊重する ── */
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
+
+/* ── 印刷：いま開いている手順だけを、常にライトで印刷する（ダークの定義は画面だけ） ── */
 @media print{
-  /* フッターはページのものだけを隠す（GS.printHTML で印刷する中身の footer は残す） */
-  .meter,nav.rail,.noprint,body > .wrap > footer{display:none!important}
-  body{background:#fff;font-size:11pt}
-  section.step{display:block!important;break-before:page}
-  section.step:first-of-type{break-before:auto}
-  .card{border-color:#999;break-inside:avoid}
-  .act,.pupil{break-inside:avoid}
+  @page{margin:14mm 13mm}
+  /* ページのフッターは隠す（GS.printHTML で印刷する中身の footer は残す） */
+  .meter,.skip,header.hero,nav.rail,.steplead,.noprint,body > .wrap > footer,.btn,.pr-actions{display:none!important}
+  *{box-shadow:none!important;text-shadow:none!important}
+  body{background:#fff;color:#000;font-size:10.5pt;line-height:1.65}
+  .wrap{max-width:none;padding:0}
+  main{padding:0}
+  section.step{display:none!important}
+  section.step.on{display:block!important}
+  .card{border-color:#999;padding:12px 14px;margin-bottom:10px;background:#fff}
+  .card.phase,.card.pl{break-inside:auto}
+  h2,h3,.phase-h,.act-h{break-after:avoid}
+  .act,.pupil,.flagrow,.dom,tr,.movers>div,.note{break-inside:avoid}
+  thead{display:table-header-group}
+  .scroll{overflow:visible;margin:0;padding:0}
+  .hint,.why,.act ol,.pupil ul{color:#222}
+  a{color:#000}
+  /* 棒や色分けは印刷でも消さない */
+  .stack,.stack span,.dom .track,.dom .fill,.dom .norm,.flagrow .fb,.flagrow .fb i,.chip,.pupil,.pupil-h .no,.mtx td,.mtx th{
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  textarea{border:1px solid #999;overflow:visible;white-space:pre-wrap;resize:none}
 }
 
 /* ── 共通：機能の差し込み口と印刷口（GS.printHTML） ── */

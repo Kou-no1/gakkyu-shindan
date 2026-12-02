@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="css/features/exercises.css">
 </head>
 <body>
+<a class="skip" href="#stepLead">手順と本文へ移る</a>
 
 <div class="meter" role="region" aria-label="送信計器">
   <div class="meter-in">
@@ -54,13 +55,18 @@
 
   <div id="ft-guide" class="ft-slot"></div>
 
-  <nav class="rail" aria-label="手順">
-    <button type="button" data-go="0" aria-current="true"><span class="rn">01</span><span class="rt">貼る<span class="rs">帳票の数字を入力</span></span></button>
-    <button type="button" data-go="1" disabled><span class="rn">02</span><span class="rt">読む<span class="rs">学級と個人の診断</span></span></button>
-    <button type="button" data-go="2" disabled><span class="rn">03</span><span class="rt">動く<span class="rs">実行策の組み立て</span></span></button>
-    <button type="button" data-go="3" disabled><span class="rn">04</span><span class="rt">渡す<span class="rs">匿名の相談文を作る</span></span></button>
-  </nav>
 </header>
+
+<nav class="rail" id="rail" aria-label="手順">
+  <button type="button" data-go="0" aria-current="step"><span class="rn">01</span><span class="rt">貼る<span class="rs">帳票の数字を入力</span></span><span class="rm" aria-hidden="true"></span></button>
+  <button type="button" data-go="1" disabled><span class="rn">02</span><span class="rt">読む<span class="rs">学級と個人の診断</span></span><span class="rm" aria-hidden="true"></span></button>
+  <button type="button" data-go="2" disabled><span class="rn">03</span><span class="rt">動く<span class="rs">実行策の組み立て</span></span><span class="rm" aria-hidden="true"></span></button>
+  <button type="button" data-go="3" disabled><span class="rn">04</span><span class="rt">渡す<span class="rs">匿名の相談文を作る</span></span><span class="rm" aria-hidden="true"></span></button>
+</nav>
+<div class="steplead" id="stepLead" tabindex="-1">
+  <p class="sl-txt" id="stepLeadTxt" aria-live="polite"></p>
+  <div class="sl-alert" id="diagAlert"></div>
+</div>
 
 <main>
 
@@ -186,6 +192,16 @@
     sel.value = 'auto';   // ブラウザがフォームの状態を戻しても、端末の設定から始める
     sel.addEventListener('change', function(){ setTheme(sel.value); });
   }
+})();
+/* 送信計器と手順ナビの高さを変数に持つ（追従するナビの位置と、移動先の余白に使う） */
+(function(){
+  var root = document.documentElement, m = document.querySelector('.meter'), r = document.getElementById('rail');
+  function fit(){
+    if(m) root.style.setProperty('--meter-h', (getComputedStyle(m).position==='sticky' ? m.offsetHeight : 0)+'px');
+    if(r) root.style.setProperty('--rail-h', r.offsetHeight+'px');
+  }
+  fit(); window.addEventListener('resize', fit); window.addEventListener('load', fit);
+  if(window.ResizeObserver){ var ro = new ResizeObserver(fit); if(m) ro.observe(m); if(r) ro.observe(r); }
 })();
 </script>
 <script src="js/core.js"></script>
