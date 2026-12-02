@@ -99,7 +99,7 @@ function buildGuide(){
   slot.innerHTML =
    '<div class="gd-bar">'+
     '<details class="gd-panel" id="gd-panel">'+
-     '<summary class="gd-sum"><span class="gd-sum-t">はじめての方へ</span><span class="gd-sum-s">使い方は4ステップ。はじめてなら5分ほど</span></summary>'+
+     '<summary class="gd-sum"><span class="gd-sum-t">はじめての方へ</span><span class="gd-sum-s">使い方は4ステップ。通しで10分ほど</span></summary>'+
      '<div class="gd-body">'+
       '<ol class="gd-steps">'+
        '<li><span class="gd-sn">01 貼る</span><span class="gd-st">約1分</span><span class="gd-sd">WEBQUの全体表を、Excelからコピーして貼り付ける。</span></li>'+
@@ -180,6 +180,7 @@ function buildGlossary(){
   ui.hay = ui.secs.map(function(sec){ var t = BYID[sec.getAttribute('data-id')]; return norm([t.term, t.kw||'', (t.p||[]).join(''), t.tool||'', (t.list||[]).join('')].join(' ')); });
   GS.$('#gd-close').addEventListener('click', function(){ dlg.close(); });
   ui.q.addEventListener('input', function(){ filter(ui.q.value); });
+  ui.q.addEventListener('keydown', function(e){ if(e.key==='Escape'){ e.preventDefault(); dlg.close(); } });   // 検索欄の Esc は入力消去より閉じるを優先
   dlg.addEventListener('click', function(e){ if(e.target === dlg) dlg.close(); });   // 外側（背景）を押したとき
   dlg.addEventListener('close', onClose);
   filter('');
