@@ -104,7 +104,12 @@ node tools/build-activity-catalog.mjs --check              # 対応表との照�
 
 ## テスト
 
+依存パッケージはありません。E2E は Playwright（Chromium）を使います。詳しくは `tests/README.md`。
+
 ```sh
-# 架空データの帳票PDFを作り直す
-NODE_PATH=$(npm root -g) node tests/fixtures/make-fixtures.cjs
+npm test            # 計算の単体テスト（node --test）＋静的監査（外部URL・保存・エスケープ漏れの疑い）
+npm run e2e         # ブラウザで通しの確認（通信0件・保存0件・氏名が外に出ないこと・360px など）
+npm run fixtures    # 架空データの帳票PDF（tests/fixtures/）を作り直す
 ```
+
+新しい機能を足したら、E2E の相談文・ダウンロード・印刷の検査にそのボタンを足してください。外部URLを足す場合は、`tests/audit.cjs` の許可リストとこの README を更新します。
