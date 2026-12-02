@@ -122,49 +122,268 @@ function sd(a){ if(a.length<2) return 0; var m=mean(a); return Math.sqrt(mean(a.
 function r1(v){ return Math.round(v*10)/10; }
 function nos(list){ return list.map(function(p){ return p.no; }).join('・'); }
 
-/* ══ 1. 貼り付けデータの読み取り ══ */
+/* ══ 1. 貼り付けデータの読み取り ─────────────────
+   Excel・CSV・PDF から来た行を、児童ごとの39項目（1〜4）に直す。
+   ・1行に1人。区切りはタブ・カンマ・セミコロン・空白。"…" で囲んだセルは中で区切らない。
+   ・数字が39個／40個（先頭が出席番号）／47個（「計」8列入り）／48個 の行は、従来どおりの位置で読む。
+   ・それ以外の個数は、直前の項目の合計と一致する数字だけを「計」とみなして読み飛ばす。
+   ・見出し行・合計行・平均行・空行は読み飛ばし、行ごとに理由（kind・why）を返す。
+   ────────────────────────────────────────────────── */
+var MISSING_RE = /^(?:-+|ー|―|‐|−|\*|×|未|無|なし|欠|欠席|未回答|無回答|未実施|n\/?a)$/i;   // 空欄の印
+var SUMROW_RE  = /^(?:計|合計|総計|小計|平均|平均値|中央値|最頻値|標準偏差|sd|人数|度数|最大|最小|最大値|最小値|割合|比率)$|^(?:平均|合計|総計|全国|学級平均|標準偏差)/i;
+var HEAD_RE    = /番号|氏名|名前|なまえ|項目|群|領域|友達|学習|雰囲気|承認|侵害|ネット|配慮|関わり|スキル|性別|^no\.?$/i;
+var SUM_BLOCKS = DOMAINS.map(function(d){ return [d.from, d.to]; }).concat([[1,9],[24,39]]);   // 「計」になりうる区分（領域・学校生活意欲・対人スキル）
+
 function toHalf(s){
-  return s.replace(/[０-９]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); })
-          .replace(/[　]/g,' ');
+  // 全角の数字・英字・記号を半角に。1文字を1文字に置き換えるので、文字の位置は変わらない
+  return String(s==null?'':s)
+    .replace(/[０-９Ａ-Ｚａ-ｚ．，；＊－＃]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); })
+    .replace(/[　 ]/g,' ');
 }
 function stripSubtotals(nums){
   return nums.filter(function(_,i){ return SUBTOTAL_IDX.indexOf(i)<0; });
 }
 function resolveItems(nums){
-  // 39項目ぶんの 1〜4 の並びを、いくつかの解釈から特定する
+  // 39項目ぶんの 1〜4 の並びを、いくつかの解釈から特定する（at＝出席番号が nums の何番目か）
   var cands = [];
   if(nums.length===39) cands.push({v:nums, no:null});
-  if(nums.length===40) cands.push({v:nums.slice(1), no:nums[0]});
+  if(nums.length===40) cands.push({v:nums.slice(1), no:nums[0], at:0});
   if(nums.length===47) cands.push({v:stripSubtotals(nums), no:null});
-  if(nums.length===48) cands.push({v:stripSubtotals(nums.slice(1)), no:nums[0]});
+  if(nums.length===48) cands.push({v:stripSubtotals(nums.slice(1)), no:nums[0], at:0});
   for(var i=0;i<cands.length;i++){
     var v=cands[i].v;
     if(v.length===39 && v.every(function(x){ return x>=1 && x<=4; })) return cands[i];
   }
   return null;
 }
+function rdFlexible(nums){
+  // 上の4通りで読めない行：先頭の番号（学年・組・番号など最大3つ。最後のものを出席番号とする）と
+  // 「計」を除いて、ちょうど39項目になる読み方を探す。読み方が2通り以上あるときは決めつけない。
+  var n=nums.length;
+  if(n<40 || n>39+3+SUM_BLOCKS.length) return null;
+  for(var lead=0; lead<=3 && lead<=n-39; lead++){
+    var found={}, cnt=0;
+    (function walk(i, v){
+      if(cnt>1) return;
+      if(i===n){ if(v.length===39){ var k=v.join(','); if(!found[k]){ found[k]=v.slice(); cnt++; } } return; }
+      var x=nums[i];
+      if(v.length<39 && x>=1 && x<=4){ v.push(x); walk(i+1, v); v.pop(); }
+      if(v.length>0 && rdBlockSum(v, x)) walk(i+1, v);
+    })(lead, []);
+    if(cnt===1){ var v1=found[Object.keys(found)[0]]; return lead ? {v:v1, no:nums[lead-1], at:lead-1} : {v:v1, no:null}; }
+    if(cnt>1) return null;
+  }
+  return null;
+}
+function rdBlockSum(v, x){
+  // x が、いま読み終えた区分の合計（「計」）か。39項目を読み終えたあとは、どの区分の合計でもよい（末尾にまとめた得点列）
+  var k=v.length;
+  for(var j=0;j<SUM_BLOCKS.length;j++){
+    var b=SUM_BLOCKS[j];
+    if(k<39 ? b[1]!==k : b[1]>k) continue;
+    var t=0; for(var q=b[0]-1;q<b[1];q++) t+=v[q];
+    if(t===x) return true;
+  }
+  return false;
+}
+function rdTokens(line){
+  // 区切り（タブ・カンマ・セミコロン・空白）で分ける。"…" の中は区切らない。a・b は行の中の位置
+  var out=[], i=0, n=line.length, SEP=/[\t,;\s]/;
+  while(i<n){
+    if(SEP.test(line[i])){ i++; continue; }
+    var a=i, s='';
+    if(line[i]==='"'){
+      i++;
+      while(i<n){
+        if(line[i]==='"'){ if(line[i+1]==='"'){ s+='"'; i+=2; continue; } i++; break; }
+        s+=line[i++];
+      }
+    }
+    while(i<n && !SEP.test(line[i])) s+=line[i++];
+    s=s.trim();
+    if(s!=='') out.push({s:s, a:a, b:i});
+  }
+  return out;
+}
+function rdCells(line){
+  // タブ（無ければカンマ）で区切り、空のセルも位置を保つ（Excel・CSV の空欄を見つけるため）
+  var d = line.indexOf('\t')>=0 ? '\t' : (line.indexOf(',')>=0 ? ',' : '');
+  if(!d) return null;
+  var out=[], cur='', a=0, q=false;
+  for(var i=0;i<=line.length;i++){
+    var ch=line[i];
+    if(i===line.length || (!q && ch===d)){ out.push({s:cur.trim(), a:a, b:i}); cur=''; a=i+1; continue; }
+    if(q){ if(ch==='"'){ if(line[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else if(ch==='"' && !cur.trim()){ q=true; cur=''; }
+    else cur+=ch;
+  }
+  return out;
+}
+function rdPositional(line){
+  // セルの位置で39項目に当てはめる。空欄・1〜4以外の値の位置（0始まり）を bad に入れる
+  var cells=rdCells(line); if(!cells) return null;
+  function isN(c){ return /^\d+$/.test(c.s); }
+  function isGap(c){ return c.s==='' || MISSING_RE.test(c.s) || /^#/.test(c.s); }   // #VALUE! など Excel のエラー表示も空欄扱い
+  var end=-1, i;
+  for(i=cells.length-1;i>=0;i--){ if(isN(cells[i])){ end=i; break; } }
+  if(end<0) return null;
+  var start=end;
+  while(start>0 && (isN(cells[start-1]) || isGap(cells[start-1]))) start--;
+  var lead=null;                                   // 氏名より前にある番号
+  for(i=0;i<start;i++){ if(isN(cells[i])) lead=cells[i]; }
+  var reg=cells.slice(start, end+1), best=null;
+  for(var cut=0; cut<reg.length; cut++){
+    if(cut>0 && !isGap(reg[cut-1])) break;        // 先頭の空欄だけを切り落として試す
+    var r=reg.slice(cut), L=r.length, c=null;
+    if(L===39) c={cells:r, no:lead};
+    else if(L===40 && isN(r[0])) c={cells:r.slice(1), no:r[0]};
+    else if(L===47) c={cells:stripSubtotals(r), no:lead};
+    else if(L===48 && isN(r[0])) c={cells:stripSubtotals(r.slice(1)), no:r[0]};
+    if(!c) continue;
+    var v=c.cells.map(function(x){ return isN(x) ? +x.s : null; }), bad=[];
+    v.forEach(function(x,k){ if(!(x>=1 && x<=4)) bad.push(k); });
+    if(!best || bad.length<best.bad.length)
+      best={v:v, raw:c.cells.map(function(x){ return x.s; }), no:c.no?+c.no.s:null, tok:c.no, bad:bad};
+  }
+  return best;
+}
+function rdGroup(c){
+  if(/不満足|要支援/.test(c)) return '不満足群';
+  if(/非承認/.test(c)) return '非承認群';
+  if(/侵害/.test(c)) return '侵害行為認知群';
+  if(/満足/.test(c)) return '満足群';
+  return null;
+}
+function rdFail(r, kind, why){ r.ok=false; r.kind=kind; r.why=why; return r; }
+function rdLoose(nums){
+  // 区切りの位置が使えない行を、数字の個数だけで39項目に当てはめる（確認表で印を付けるため）
+  var L=nums.length, c=null;
+  if(L===39) c={v:nums, no:null};
+  else if(L===40) c={v:nums.slice(1), no:nums[0]};
+  else if(L===47) c={v:stripSubtotals(nums), no:null};
+  else if(L===48) c={v:stripSubtotals(nums.slice(1)), no:nums[0]};
+  if(c){ c.bad=[]; c.v.forEach(function(x,k){ if(!(x>=1 && x<=4)) c.bad.push(k); }); return c; }
+  var v=nums.slice(0,39), bad=[];
+  for(var k=v.length;k<39;k++){ v.push(null); bad.push(k); }
+  return {v:v, no:null, bad:bad, count:true};
+}
+function rdDiagnose(r, toks, nums, texts, pos){
+  // 読めなかった行の種類と理由。kind：head 見出し／sum 合計・平均／text 数字の無い行／absent 回答なし（以上は読み飛ばしてよい行）
+  //                                  bad 児童の行だが値に問題／other 並びが合わない（以上は直す行）
+  var inR=nums.filter(function(x){ return x>=1 && x<=4; }).length;
+  var dec=toks.some(function(t){ return /^\d+\.\d+$/.test(t.s); });
+  var head=texts.some(function(c){ return HEAD_RE.test(c); });
+  var seq=nums.length>=5 && nums.every(function(x,i){ return x===i+1; });
+  if(inR<20 && texts.some(function(c){ return /^(?:欠席|未回答|無回答|未実施)$/.test(c); }))
+    return rdFail(r, 'absent', '回答が無い（欠席など）。診断には入らない');
+  if(!nums.length && !dec) return head ? rdFail(r, 'head', '見出し行') : rdFail(r, 'text', '数字の無い行（題名・メモなど）');
+  if(seq || (head && inR<20)) return rdFail(r, 'head', '見出し行');
+  if(inR>=20 || (pos && pos.v.filter(function(x){ return x!=null; }).length>=20)){
+    var c = pos || rdLoose(nums);
+    r.v=c.v; r.no=c.no; r.bad=c.bad; r.raw=c.raw||null; r.count=!!c.count;
+    if(c.count) return rdFail(r, 'bad', '数字が'+nums.length+'個ある。39個（「計」列を含むなら47個）が要る。帳票と見比べて、足りない数字・余分な数字を直す');
+    var outR=c.bad.filter(function(k){ return c.v[k]!=null; }), miss=c.bad.filter(function(k){ return c.v[k]==null; }), w=[];
+    if(outR.length) w.push(outR.slice(0,3).map(function(k){ return '項目'+(k+1)+'が「'+(c.raw?c.raw[k]:c.v[k])+'」'; }).join('、')
+      +(outR.length>3?' ほか'+(outR.length-3)+'か所':'')+'。1〜4に直す');
+    if(miss.length) w.push(miss.slice(0,3).map(function(k){ return '項目'+(k+1); }).join('・')
+      +(miss.length>3?' ほか'+(miss.length-3)+'か所':'')+'が空欄。帳票を見て1〜4で埋める');
+    return rdFail(r, 'bad', w.join('。') || '数字の並びが合わない。1行に1人分を並べる');
+  }
+  if(dec || inR<nums.length/2) return rdFail(r, 'sum', '合計・平均などの行');
+  return rdFail(r, 'other', '数字の並びが合わない（'+nums.length+'個）。1行に1人分を並べる');
+}
+function rdLine(line){
+  // 1行（toHalf 済み）を読む。読めたら {ok:true, no, name, given, v, tok（番号のセルの位置）}
+  var toks=rdTokens(line);
+  if(toks.length){                                  // 先頭の「1番」「No.1」は出席番号として読む
+    var m=/^(?:no\.?|#|№)(\d{1,3})$|^(\d{1,3})番$/i.exec(toks[0].s);
+    if(m) toks[0]={s:m[1]||m[2], a:toks[0].a, b:toks[0].b};
+  }
+  var numToks=toks.filter(function(t){ return /^\d+$/.test(t.s); });
+  var nums=numToks.map(function(t){ return +t.s; });
+  var texts=toks.filter(function(t){ return !/^\d+$/.test(t.s); }).map(function(t){ return t.s; });
+  var given=null;
+  texts.forEach(function(c){ var g=rdGroup(c); if(g && (g!=='満足群' || !given)) given=g; });
+  var r={ name: texts.filter(function(c){ return !rdGroup(c) && !MISSING_RE.test(c); }).join(' ').slice(0,24), given:given };
+  if(texts.some(function(c){ return SUMROW_RE.test(c); })) return rdFail(r, 'sum', '合計・平均などの行');
+  var pos=rdPositional(line);
+  // 空欄・「-」のある行は、数字の個数だけで読むと残りがずれて読めてしまうことがある。位置で読んで、欠けた項目を知らせる
+  if(pos && pos.v.some(function(x){ return x==null; })) return rdDiagnose(r, toks, nums, texts, pos);
+  var res=resolveItems(nums) || rdFlexible(nums);
+  if(res){ r.ok=true; r.v=res.v; r.no=res.no; r.tok=res.no!=null ? numToks[res.at] : null; return r; }
+  if(pos && !pos.bad.length){ r.ok=true; r.v=pos.v; r.no=pos.no; r.tok=pos.tok; return r; }
+  return rdDiagnose(r, toks, nums, texts, pos);
+}
 function parse(text){
-  var lines = toHalf(text).split(/\r?\n/);
-  var pupils=[], skipped=[];
+  // 返り値：pupils（読めた児童。line＝何行目か）、skipped（読み飛ばした行 {line, why, text, kind}）、
+  //         rows（確認表用：読めた行と直す行）、dups（出席番号の重複 {no, lines}）、labeled（4群ラベルのある人数）
+  var lines = toHalf(text).split(/\r\n|\r|\n/);
+  var pupils=[], skipped=[], rows=[];
   lines.forEach(function(line,li){
     if(!line.trim()) return;
-    var cells = line.split(/\t|,|;|\s{2,}| +/).map(function(c){ return c.trim(); }).filter(function(c){ return c!==''; });
-    var nums = cells.filter(function(c){ return /^\d+$/.test(c); }).map(Number);
-    var res = resolveItems(nums);
-    if(!res){ skipped.push({line:li+1, why:'1〜4の数字が39個そろっていません（'+nums.length+'個の数字を検出）', text:line.slice(0,46)}); return; }
-    var glabel = null;
-    cells.forEach(function(c){
-      if(/不満足/.test(c)) glabel='不満足群';
-      else if(/非承認/.test(c)) glabel='非承認群';
-      else if(/侵害/.test(c)) glabel='侵害行為認知群';
-      else if(/満足/.test(c) && !glabel) glabel='満足群';
-    });
-    var name = cells.filter(function(c){
-      return !/^\d+$/.test(c) && !/満足|非承認|侵害/.test(c);
-    }).join(' ').slice(0,24);
-    pupils.push({ no: res.no!=null?res.no:(pupils.length+1), name:name, v:res.v, given:glabel });
+    var r=rdLine(line);
+    if(r.ok){
+      var p={ no: r.no!=null?r.no:(pupils.length+1), name:r.name, v:r.v, given:r.given, line:li+1 };
+      pupils.push(p);
+      rows.push({line:li+1, ok:true, no:p.no, name:p.name, given:p.given, v:p.v, bad:[]});
+    } else {
+      skipped.push({line:li+1, why:r.why, text:line.trim().slice(0,46), kind:r.kind});
+      if(r.kind==='bad') rows.push({line:li+1, ok:false, no:r.no, name:r.name, given:r.given, v:r.v, raw:r.raw, bad:r.bad, count:r.count, why:r.why});
+    }
   });
-  return {pupils:pupils, skipped:skipped};
+  var seen={}, dups=[];
+  pupils.forEach(function(p){ (seen[p.no]=seen[p.no]||[]).push(p.line); });
+  Object.keys(seen).forEach(function(k){ if(seen[k].length>1) dups.push({no:+k, lines:seen[k]}); });
+  dups.sort(function(a,b){ return a.no-b.no; });
+  return {pupils:pupils, skipped:skipped, rows:rows, dups:dups,
+          labeled:pupils.filter(function(p){ return p.given; }).length};
+}
+function checkPair(prev, curr){
+  // 2回分の事前確認（診断の前に出す）。prev・curr は parse の結果。出席番号で突き合わせる
+  function byNo(res){ var m={}; res.pupils.forEach(function(p){ if(!(p.no in m)) m[p.no]=p; }); return m; }
+  function sorted(m){ return Object.keys(m).map(Number).sort(function(a,b){ return a-b; }); }
+  function key(s){ s=String(s||'').replace(/\s+/g,''); return /^番号\d+$/.test(s) ? '' : s; }
+  var pm=byNo(prev), cm=byNo(curr);
+  var common=sorted(cm).filter(function(n){ return n in pm; });
+  return { prevN:prev.pupils.length, currN:curr.pupils.length, common:common.length,
+    onlyPrev:sorted(pm).filter(function(n){ return !(n in cm); }),
+    onlyCurr:sorted(cm).filter(function(n){ return !(n in pm); }),
+    renamed:common.filter(function(n){ var a=key(pm[n].name), b=key(cm[n].name); return a && b && a!==b; })
+                  .map(function(n){ return {no:n, prev:pm[n].name, curr:cm[n].name}; }) };
+}
+function renumber(text, start, skip){
+  // 読めた行に、上から順に start から番号を振る（skip の番号は飛ばす）。
+  // 行の中の番号のセルを書き換え、番号の無い行には先頭に足す。読めない行・空行はそのまま
+  var src=String(text==null?'':text), lines=src.split('\n'), half=toHalf(src).split('\n');
+  var skipSet={}; (skip||[]).forEach(function(n){ skipSet[n]=1; });
+  var no=start, count=0, first=null, last=null;
+  var out=lines.map(function(line,i){
+    if(!half[i].trim()) return line;
+    var r=rdLine(half[i]);
+    if(!r.ok) return line;
+    while(skipSet[no]) no++;
+    var n=no++; count++; if(first===null) first=n; last=n;
+    if(r.tok) return line.slice(0,r.tok.a)+n+line.slice(r.tok.b);
+    var d=line.indexOf('\t')>=0 ? '\t' : (line.indexOf(',')>=0 ? ',' : ' ');
+    var ind=/^\s*/.exec(line)[0];
+    return ind+n+d+line.slice(ind.length);
+  });
+  return {text:out.join('\n'), count:count, first:first, last:last};
+}
+function parseNoList(s){
+  // 「4, 12」「4、12」「4・12」「4-6」「4〜6」を番号の配列にする（欠番の入力用）。読めない部分は bad に
+  var list=[], bad=[];
+  toHalf(s).split(/[\s,、・;／\/]+/).forEach(function(part){
+    if(!part) return;
+    var m=/^(\d{1,3})(?:[-~〜～ー―](\d{1,3}))?$/.exec(part);
+    if(!m){ bad.push(part); return; }
+    var a=+m[1], b=m[2]?+m[2]:a;
+    if(b<a){ var t=a; a=b; b=t; }
+    if(b-a>200){ bad.push(part); return; }
+    for(var k=a;k<=b;k++) if(list.indexOf(k)<0) list.push(k);
+  });
+  list.sort(function(x,y){ return x-y; });
+  return {list:list, bad:bad};
 }
 
 /* ══ 2. 得点化と4群判定 ══ */
@@ -2020,21 +2239,24 @@ function makeSample(round){
   return rows.join('\n');
 }
 
-/* ══ 12. PDFの全体表を読む ─────────────────
-   pdf.js（Apache-2.0）を同一オリジンの vendor/ から読み込みます。
-   PDFはブラウザの中だけで解析され、どこにも送られません。
-   帳票は座標で組まれているので、読み取り順ではなく y 座標で行を復元します。 ── */
+/* ══ 12. ファイル（PDF・CSV・TSV・テキスト）を読む ─────────────────
+   PDF：pdf.js（Apache-2.0）を同一オリジンの vendor/ から読み込む。PDFはブラウザの中だけで解析し、どこにも送らない。
+   帳票は座標で組まれているので、読み取り順ではなく「ページ → y 座標 → x 座標」の順で行を復元する。
+   y 座標はページごとに振り直されるので、ページ番号 p で分けないと、ページをまたぐ帳票（31人以上など）で
+   別のページの同じ高さの行が1行に混ざる。
+   CSV・TSV・テキスト：文字コード（UTF-8／Shift_JIS／UTF-16）を見分けて、タブ区切りに直す。 ── */
 var PDF_TOL = 3;      // 同じ行とみなす y のずれ
 var PDF_GAP = 4;      // 隣接文字を連結する x のすきま
 
 function pdfRows(items){
+  // items：{s, x, y, w, p（ページ。0始まり。無ければ0）}
   var rows=[];
   items.filter(function(i){ return i.s!==''; })
-       .sort(function(a,b){ return b.y-a.y || a.x-b.x; })
+       .sort(function(a,b){ return (a.p||0)-(b.p||0) || b.y-a.y || a.x-b.x; })
        .forEach(function(it){
-    var r=null;
-    for(var k=0;k<rows.length;k++){ if(Math.abs(rows[k].y-it.y)<=PDF_TOL){ r=rows[k]; break; } }
-    if(!r){ r={y:it.y, items:[]}; rows.push(r); }
+    var p=it.p||0, r=null;
+    for(var k=rows.length-1;k>=0 && rows[k].p===p;k--){ if(Math.abs(rows[k].y-it.y)<=PDF_TOL){ r=rows[k]; break; } }
+    if(!r){ r={p:p, y:it.y, items:[]}; rows.push(r); }
     r.items.push(it);
   });
   rows.forEach(function(r){ r.items.sort(function(a,b){ return a.x-b.x; }); });
@@ -2049,18 +2271,62 @@ function joinFrags(frags){
   return out.map(function(o){ return o.s; });
 }
 function pdfToTsv(items){
-  var rows = pdfRows(items), out=[], no=0;
+  // 児童の行（1〜4の数字が39個以上ある行）だけを、上から順にタブ区切りの行にする。
+  // 出席番号は帳票に文字として入っていないので、並び順で1から振る（番号の列がある帳票＝48個のときはそれを使う）。
+  // 返り値は行の配列。out.byOrder＝並び順で番号を振った行数、out.pages＝児童の行があったページ数
+  var rows=pdfRows(items), out=[], no=0, byOrder=0, pages={};
   rows.forEach(function(r){
     var nums = r.items.filter(function(i){ return /^\d+$/.test(i.s); }).map(function(i){ return +i.s; });
     if(nums.length<39) return;
-    if(nums.filter(function(v){ return v>=1&&v<=4; }).length<39) return;   // 合計行などを除く
-    var texts = joinFrags(r.items.filter(function(i){ return !/^\d+$/.test(i.s); }));
-    var grp = texts.filter(function(t){ return /満足|非承認|侵害/.test(t); })[0] || '';
-    var name = texts.filter(function(t){ return !/満足|非承認|侵害/.test(t); }).join('');
-    no++;
-    out.push([no, name||('番号'+no), grp].concat(nums).join('\t'));
+    if(nums.filter(function(v){ return v>=1&&v<=4; }).length<39) return;   // 合計行・見出し行などを除く
+    // PDFの文字は「⾒」「⾜」のような部首の字（互換文字）で入っていることがあるので、NFKC で普通の字にそろえる
+    var texts = joinFrags(r.items.filter(function(i){ return !/^\d+$/.test(i.s); })).map(function(t){ return t.normalize ? t.normalize('NFKC') : t; });
+    if(texts.some(function(t){ return SUMROW_RE.test(t); })) return;      // 「平均」などの行（整数で印字されていても除く）
+    // 氏名と群の字が隣り合って1つの文字列になることがあるので、群の字だけを抜き出す
+    var GRP=/不満足|要支援|非承認|侵害知|侵害|満足/;
+    var all = texts.join(''), gm = GRP.exec(all);
+    var grp = gm ? gm[0] : '';
+    var name = gm ? all.replace(GRP,'') : all;
+    var printed = nums.length===48 && resolveItems(nums);
+    no++; pages[r.p]=1;
+    if(printed) out.push([printed.no, name||('番号'+printed.no), grp].concat(nums.slice(1)).join('\t'));
+    else { byOrder++; out.push([no, name||('番号'+no), grp].concat(nums).join('\t')); }
   });
+  out.byOrder=byOrder; out.pages=Object.keys(pages).length;
   return out;
+}
+function decodeText(bytes){
+  // ファイルの中身（バイト列）を文字にする。BOM → UTF-8 → Shift_JIS の順に試す（Excel の CSV は Shift_JIS のことが多い）
+  var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  function dec(enc, fatal){ return new TextDecoder(enc, fatal ? {fatal:true} : undefined).decode(u8); }
+  if(u8[0]===0xFF && u8[1]===0xFE) return dec('utf-16le');
+  if(u8[0]===0xFE && u8[1]===0xFF) return dec('utf-16be');
+  try{ return dec('utf-8', true); }catch(e){}
+  try{ return dec('shift_jis', true); }catch(e){}
+  return dec('utf-8');
+}
+function csvToTsv(text){
+  // CSV をタブ区切りに直す（"…" の中のカンマ・改行は保つ）。すでにタブ区切りの文や、区切りの無い文はそのまま
+  var t=String(text==null?'':text).replace(/^﻿/,'');
+  if(/\t/.test(t)) return t.replace(/\r\n|\r/g,'\n');
+  var head=t.split(/\r\n|\r|\n/).filter(function(l){ return l.trim(); }).slice(0,20).join('\n');
+  var nc=(head.match(/,/g)||[]).length, ns=(head.match(/;/g)||[]).length;
+  if(!nc && !ns) return t.replace(/\r\n|\r/g,'\n');
+  var d = nc>=ns ? ',' : ';';
+  var out=[], row=[], cur='', q=false;
+  for(var i=0;i<t.length;i++){
+    var ch=t[i];
+    if(q){
+      if(ch==='"'){ if(t[i+1]==='"'){ cur+='"'; i++; } else q=false; }
+      else cur += (ch==='\r'||ch==='\n') ? ' ' : ch;
+    }
+    else if(ch==='"' && !cur.trim()){ q=true; cur=''; }
+    else if(ch===d){ row.push(cur); cur=''; }
+    else if(ch==='\r' || ch==='\n'){ if(ch==='\r' && t[i+1]==='\n') i++; row.push(cur); out.push(row); row=[]; cur=''; }
+    else cur+=ch;
+  }
+  row.push(cur); out.push(row);
+  return out.map(function(r){ return r.map(function(c){ return c.replace(/\t/g,' ').trim(); }).join('\t'); }).join('\n');
 }
 /* ══ 公開 ══ */
 var GSCore = {
@@ -2110,7 +2376,8 @@ var GSCore = {
   PDF_GAP:PDF_GAP,
   pdfRows:pdfRows,
   joinFrags:joinFrags,
-  pdfToTsv:pdfToTsv
+  pdfToTsv:pdfToTsv,
+  checkPair:checkPair, renumber:renumber, parseNoList:parseNoList, decodeText:decodeText, csvToTsv:csvToTsv
 };
 root.GSCore = GSCore;
 if(typeof module!=='undefined' && module.exports) module.exports = GSCore;

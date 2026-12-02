@@ -79,32 +79,74 @@
       <button type="button" class="btn ghost sm" id="btnClear">消す</button>
       <span class="hint" id="parseHint"></span>
     </div>
-    <p class="hint" style="margin:0 0 12px">PDFの全体表は、各欄の「PDFを読み込む」ボタンか、欄へのドロップで読み込めます。読み込み先はボタンを押した欄・ドロップした欄に固定されます。読み取った結果はタブ区切りで入るので、目で確かめてから診断してください。</p>
-    <input type="file" id="pdfFile" accept="application/pdf" style="display:none">
+    <p class="hint" style="margin:0 0 12px">ファイルの読み込みは、各欄の「ファイルを読み込む」ボタンか、欄へのドロップで行います。PDF（全体表）・CSV・TSV・テキストを読めます。読み込み先は、ボタンを押した欄・ドロップした欄に固定されます。PDFの結果はタブ区切りで欄に入るので、下に出る読み取り結果と確認表で目で確かめてから診断してください。</p>
+    <input type="file" id="pdfFile" accept="application/pdf,.pdf,.csv,.tsv,.txt,.tab,text/csv,text/tab-separated-values,text/plain" style="display:none">
 
     <div class="feed" id="feedPrev" data-target="rawPrev" style="display:none">
       <div class="feed-h">
         <span class="feed-no">1回目</span>
         <label for="rawPrev">前回の帳票</label>
-        <button type="button" class="btn ghost sm" data-pdf="rawPrev">前回のPDFを読み込む</button>
+        <button type="button" class="btn ghost sm" data-pdf="rawPrev">前回のファイルを読み込む</button>
       </div>
-      <textarea id="rawPrev" rows="8" spellcheck="false" placeholder="前回のアンケート結果を貼り付けるか、PDFをこの欄にドロップしてください。"></textarea>
+      <textarea id="rawPrev" rows="8" spellcheck="false" placeholder="前回のアンケート結果を貼り付けるか、PDF・CSV・TSVのファイルをこの欄にドロップしてください。"></textarea>
       <div class="feed-msg" id="msg-rawPrev"></div>
+      <div class="in-live" id="live-rawPrev" aria-live="polite"></div>
+      <details class="in-chk" id="chk-rawPrev" hidden>
+        <summary id="chkSum-rawPrev">診断前の確認表</summary>
+        <div class="in-chk-body" id="chkBody-rawPrev"></div>
+      </details>
+      <details class="in-ren" id="ren-rawPrev">
+        <summary>出席番号を振り直す</summary>
+        <p class="hint">PDFの帳票には出席番号が文字として入っていないため、表の並び順に振っています。名簿の番号と違うときは、開始番号と欠番（転出などで空いている番号）を指定して振り直します。</p>
+        <div class="in-ren-row">
+          <label for="renStart-rawPrev">開始番号</label>
+          <input type="number" id="renStart-rawPrev" value="1" min="1" max="999" inputmode="numeric">
+          <label for="renSkip-rawPrev">欠番</label>
+          <input type="text" id="renSkip-rawPrev" placeholder="例：4, 12, 20-22" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="in-ren-row">
+          <button type="button" class="btn ghost sm" id="renGo-rawPrev">振り直す</button>
+          <button type="button" class="btn ghost sm" id="renUndo-rawPrev" disabled>直前の振り直しを戻す</button>
+        </div>
+        <p class="hint in-ren-pre" id="renPre-rawPrev" aria-live="polite"></p>
+      </details>
     </div>
 
     <div class="feed" id="feedRaw" data-target="raw">
       <div class="feed-h">
         <span class="feed-no" id="noRaw" style="display:none">2回目</span>
         <label id="lblRaw" for="raw">帳票データ</label>
-        <button type="button" class="btn ghost sm" data-pdf="raw" id="btnPdfRaw">PDFを読み込む</button>
+        <button type="button" class="btn ghost sm" data-pdf="raw" id="btnPdfRaw">ファイルを読み込む</button>
       </div>
       <textarea id="raw" rows="12" spellcheck="false" placeholder="1&#9;新井○○&#9;非承認&#9;3&#9;3&#9;3&#9;9&#9;4&#9;4&#9;4&#9;12&#9; …（39項目ぶんの1〜4の数字）"></textarea>
       <div class="feed-msg" id="msg-raw"></div>
+      <div class="in-live" id="live-raw" aria-live="polite"></div>
+      <details class="in-chk" id="chk-raw" hidden>
+        <summary id="chkSum-raw">診断前の確認表</summary>
+        <div class="in-chk-body" id="chkBody-raw"></div>
+      </details>
+      <details class="in-ren" id="ren-raw">
+        <summary>出席番号を振り直す</summary>
+        <p class="hint">PDFの帳票には出席番号が文字として入っていないため、表の並び順に振っています。名簿の番号と違うときは、開始番号と欠番（転出などで空いている番号）を指定して振り直します。</p>
+        <div class="in-ren-row">
+          <label for="renStart-raw">開始番号</label>
+          <input type="number" id="renStart-raw" value="1" min="1" max="999" inputmode="numeric">
+          <label for="renSkip-raw">欠番</label>
+          <input type="text" id="renSkip-raw" placeholder="例：4, 12, 20-22" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="in-ren-row">
+          <button type="button" class="btn ghost sm" id="renGo-raw">振り直す</button>
+          <button type="button" class="btn ghost sm" id="renUndo-raw" disabled>直前の振り直しを戻す</button>
+        </div>
+        <p class="hint in-ren-pre" id="renPre-raw" aria-live="polite"></p>
+      </details>
     </div>
 
     <p class="hint" id="prevBox" style="display:none;margin-top:6px">出席番号で突き合わせます。番号が変わっている場合や、転入・転出があった児童は比較の対象から外し、別に一覧で出します。</p>
+    <div class="in-pair" id="in-pair" aria-live="polite" hidden></div>
     <div class="row" style="margin-top:14px">
-      <button type="button" class="btn" id="btnRead">読み取って診断する</button>
+      <button type="button" class="btn" id="btnRead" aria-describedby="in-why">読み取って診断する</button>
+      <span class="in-why" id="in-why" role="status"></span>
     </div>
     <div id="parseMsg"></div>
   </div>
