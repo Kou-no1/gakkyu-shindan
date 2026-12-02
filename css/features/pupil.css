@@ -27,7 +27,7 @@
   scroll-padding-top:96px;scroll-padding-bottom:72px;
   box-shadow:0 18px 48px color-mix(in srgb, var(--ink) 22%, transparent);
 }
-.pc-dlg::backdrop{background:color-mix(in srgb, var(--deep) 48%, transparent)}
+.pc-dlg::backdrop{background:var(--scrim)}
 
 .pc-top{
   position:sticky;top:0;z-index:3;

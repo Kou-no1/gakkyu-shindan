@@ -44,7 +44,7 @@
 .ex-fbtn{border:1px solid var(--rule);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:2px 12px;font-size:12.5px;line-height:1.7}
 .ex-fbtn:hover{border-color:var(--accent)}
 .ex-fbtn[aria-pressed="true"]{background:var(--deep);border-color:var(--deep);color:var(--surface)}
-.ex-fn{font-family:var(--f-data);margin-left:5px;opacity:.7}
+.ex-fn{font-family:var(--f-data);margin-left:5px;color:var(--ink-2)}
 .ex-fcount{flex-basis:100%;margin:0;font-size:12.5px}
 .ex-list > .act[hidden],.ex-none[hidden],.ex-more[hidden]{display:none!important}
 .ex-none{margin-top:14px}
