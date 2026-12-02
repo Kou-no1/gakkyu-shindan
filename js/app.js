@@ -97,6 +97,27 @@ function renderCompare(a){
   return h.join('');
 }
 
+/* 手順ナビの下に出す「至急」の件数。STEP 02 を開いたとき、最初に目に入る。所見の欄（#concerns）へ移れる */
+function renderDiagAlert(a){
+  var box=$('#diagAlert'); if(!box) return;
+  var by={3:[],2:[],1:[]};
+  (a.concerns||[]).forEach(function(c){ if(by[c.lv]) by[c.lv].push(c.p); });
+  var n3=by[3].length, h=[];
+  h.push('<span class="al-n'+(n3?' hot':'')+'"><span class="al-l">至急</span> <b class="num">'+n3+'</b><span class="al-u">名</span></span>');
+  h.push('<span class="al-t">'+(n3
+    ? '番号 '+esc(nos(by[3]))+'。まずここから確かめてください。'
+    : '至急の所見はありません。')+'</span>');
+  h.push('<span class="al-sub">要確認 <b class="num">'+by[2].length+'</b>名／気に留める <b class="num">'+by[1].length+'</b>名</span>');
+  h.push('<button type="button" class="btn sm" data-jump="concerns">所見の欄へ</button>');
+  box.innerHTML = h.join('');
+  box.setAttribute('role','group'); box.setAttribute('aria-label','所見の件数');
+}
+function jumpConcerns(){
+  var card=$('#concerns'), hd=$('#concernsH'); if(!card) return;
+  card.scrollIntoView({behavior:reducedMotion()?'auto':'smooth', block:'start'});
+  if(hd) hd.focus({preventScroll:true});
+}
+function reducedMotion(){ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 function renderDiag(a){ renderDiagBody(a); emit('render:diag', a); }
 function renderDiagBody(a){
   var h=[];
@@ -153,7 +174,7 @@ function renderDiagBody(a){
     +(sorted[0] ? '最も多いのは項目'+sorted[0].no+'「'+esc(sorted[0].text)+'」で'+sorted[0].count+'名です。' : '')+'</p></div>');
 
   // 個別
-  h.push('<div class="card"><h3>目を配りたい児童</h3>');
+  h.push('<div class="card" id="concerns"><h3 id="concernsH" tabindex="-1">目を配りたい児童</h3>');
   if(!a.concerns.length){ h.push('<p class="hint">機械的な基準では、特に所見のつく児童はいませんでした。</p>'); }
   else {
     var lvName={3:'至急',2:'要確認',1:'気に留める'}, lvCls={3:'g4',2:'g2',1:'g1'};
@@ -195,6 +216,7 @@ function renderDiagBody(a){
   h.push('</tbody></table></div></div>');
 
   $('#diagOut').innerHTML = h.join('');
+  renderDiagAlert(a);
   var e1=$('#expNo'), e2=$('#expName');
   if(e1) e1.addEventListener('click', function(){ exportTsv(false); });
   if(e2) e2.addEventListener('click', function(){ exportTsv(true); });
@@ -479,7 +501,7 @@ function renderPlanBody(a){
 
   plan.forEach(function(g){
     h.push('<div class="card phase"><div class="phase-h"><span class="pn">PHASE '+g.phase.id+'</span>'
-      +'<span class="pt">'+g.phase.name+'</span><span class="pw">'+g.phase.when+'</span></div>');
+      +'<h3 class="pt">'+g.phase.name+'</h3><span class="pw">'+g.phase.when+'</span></div>');
     g.items.forEach(function(it){
       h.push('<div class="act" data-act="'+it.id+'"><div class="act-h"><input type="checkbox" id="'+it.id+'"><label class="at" for="'+it.id+'">'+esc(it.t)+'</label></div>');
       h.push('<p class="why">'+esc(it.why)+'</p><ol>');
@@ -840,15 +862,55 @@ function prShowAfter(){
 }
 
 /* ══ 8. 画面遷移 ══ */
+var LEADS=[
+  '帳票の貼り方と、4群の判定基準・全国平均の入れ方が分かります。貼り終えたら「読み取って診断する」へ。',
+  '学級の4群の分布と8領域の傾向、至急の所見がある児童、全員の得点が分かります。',
+  '診断から組み立てた実行策の順序と、エクササイズ・6週間の進め方が分かります。',
+  'AIに渡す匿名の相談文と、氏名が混ざっていないかの確かめ方が分かります。'
+];
+var STATE_TXT={current:'（今ここ）', done:'（済み）', ready:'', locked:'（診断のあとで使えます）'};
+var visited={0:true}, curStep=0;
+function railRefresh(){
+  var lead=$('#stepLead'), txt=$('#stepLeadTxt');
+  $$('nav.rail button').forEach(function(b,k){
+    var st = k===curStep ? 'current' : b.disabled ? 'locked'
+      : (k===0 ? (state.analysis?'done':'ready') : (visited[k]?'done':'ready'));
+    b.dataset.state = st;
+    b.setAttribute('aria-current', k===curStep?'step':'false');
+    var sr=$('.rst', b);
+    if(!sr){ sr=document.createElement('span'); sr.className='sr rst'; b.appendChild(sr); }
+    sr.textContent = STATE_TXT[st];
+  });
+  if(lead) lead.dataset.step = curStep;
+  if(txt) txt.innerHTML = '<b class="sl-k">この画面で分かること</b>'+LEADS[curStep];
+}
 function go(i){
+  curStep = i; visited[i] = true;
   $$('section.step').forEach(function(s,k){ s.classList.toggle('on', k===i); });
-  $$('nav.rail button').forEach(function(b,k){ b.setAttribute('aria-current', k===i?'true':'false'); });
-  window.scrollTo({top:0, behavior:'smooth'});
+  railRefresh();
+  var lead=$('#stepLead');
+  if(lead) lead.scrollIntoView({behavior:reducedMotion()?'auto':'smooth', block:'start'});
   emit('step', i);
 }
 $$('nav.rail button').forEach(function(b){
   b.addEventListener('click', function(){ if(!b.disabled) go(+b.dataset.go); });
 });
+/* キーボード：矢印キーで手順の間を移る（Tab でも順に届く）。Home・End で先頭・末尾 */
+(function(){
+  var rail=$('nav.rail'); if(!rail) return;
+  rail.addEventListener('keydown', function(e){
+    var keys={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1,Home:'h',End:'e'};
+    if(!(e.key in keys)) return;
+    var bs=$$('button:not([disabled])', rail), k=bs.indexOf(document.activeElement); if(k<0) return;
+    var d=keys[e.key], n = d==='h'?0 : d==='e'?bs.length-1 : (k+d+bs.length)%bs.length;
+    e.preventDefault(); bs[n].focus();
+  });
+})();
+(function(){
+  var al=$('#diagAlert');
+  if(al) al.addEventListener('click', function(e){ if(e.target.closest && e.target.closest('[data-jump="concerns"]')) jumpConcerns(); });
+})();
+railRefresh();
 
 /* ══ 9. 全国平均の入力欄 ══ */
 (function(){
