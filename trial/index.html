@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#123B37">
+<title>学級診断ノート — WEBQU帳票を読み解く</title>
+<meta name="description" content="WEBQU（Q-U）の全体表を貼り付けるだけで、学級の状態診断・具体的な実行策・AIに渡す匿名プロンプトを作ります。データは端末の外に出ません。">
+<link rel="stylesheet" href="css/app.css">
+<!-- 機能ごとのスタイル（各担当のファイル） -->
+<link rel="stylesheet" href="css/features/activity-link.css">
+<link rel="stylesheet" href="css/features/plot.css">
+<link rel="stylesheet" href="css/features/pupil.css">
+<link rel="stylesheet" href="css/features/schedule.css">
+<link rel="stylesheet" href="css/features/guide.css">
+<link rel="stylesheet" href="css/features/input.css">
+<link rel="stylesheet" href="css/features/prompt.css">
+<link rel="stylesheet" href="css/features/exercises.css">
+</head>
+<body>
+<div style="background:var(--warn-soft);color:var(--warn);border-bottom:1px solid var(--rule);padding:6px 16px;font-size:13px;text-align:center">試作版：質問項目の文言を収録しない版です（項目は番号と独自の見出しで表示）。<a href="../" style="color:inherit">通常版へ戻る</a></div>
+<a class="skip" href="#stepLead">手順と本文へ移る</a>
+
+<div class="meter" role="region" aria-label="送信計器">
+  <div class="meter-in">
+    <p class="meter-msg">
+      <span class="dot" aria-hidden="true"></span>
+      <span>この端末の中だけで処理しています</span>
+      <span class="sep" aria-hidden="true">／</span>
+      <span>外部サーバー・CDN・フォント配信はいっさい使いません</span>
+    </p>
+    <span class="tallies">
+      <span class="tally-set" role="status" aria-live="polite" aria-atomic="true">
+        <span class="tally"><i>送信</i> <b id="mSent">0</b> 件</span>
+        <span class="tally"><i>遮断</i> <b id="mBlocked">0</b> 件</span>
+      </span>
+      <button type="button" id="mTest">動作を確かめる</button>
+    </span>
+    <label class="theme"><span class="theme-l">画面の色</span>
+      <select id="gsTheme" autocomplete="off">
+        <option value="auto" selected>端末に合わせる</option>
+        <option value="light">ライト</option>
+        <option value="dark">ダーク</option>
+      </select>
+    </label>
+  </div>
+</div>
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">WEBQU／Q-U 全体表を読み解く</div>
+  <h1>学級診断ノート<br><em>氏名は、この画面から出ません。</em></h1>
+  <p class="lede">帳票の数字を貼り付けると、学級の状態と要対応の児童、そして明日から動かせる実行策を組み立てます。AIに相談したいときは、氏名も学校名も含まない相談文をその場で作ります。保存も送信もしないので、タブを閉じればすべて消えます。</p>
+
+  <div id="ft-guide" class="ft-slot"></div>
+
+</header>
+
+<nav class="rail" id="rail" aria-label="手順">
+  <button type="button" data-go="0" aria-current="step"><span class="rn">01</span><span class="rt">貼る<span class="rs">帳票の数字を入力</span></span><span class="rm" aria-hidden="true"></span></button>
+  <button type="button" data-go="1" disabled><span class="rn">02</span><span class="rt">読む<span class="rs">学級と個人の診断</span></span><span class="rm" aria-hidden="true"></span></button>
+  <button type="button" data-go="2" disabled><span class="rn">03</span><span class="rt">動く<span class="rs">実行策の組み立て</span></span><span class="rm" aria-hidden="true"></span></button>
+  <button type="button" data-go="3" disabled><span class="rn">04</span><span class="rt">渡す<span class="rs">匿名の相談文を作る</span></span><span class="rm" aria-hidden="true"></span></button>
+</nav>
+<div class="steplead" id="stepLead" tabindex="-1">
+  <p class="sl-txt" id="stepLeadTxt" aria-live="polite"></p>
+  <div class="sl-alert" id="diagAlert"></div>
+</div>
+
+<main>
+
+<!-- ══ 01 貼る ══ -->
+<section class="step on" id="s0">
+  <div class="card">
+    <h2><span class="k">STEP 01</span>帳票を貼り付ける</h2>
+    <p class="hint">WEBQUの全体表をExcelで開き、児童の行だけを選んでコピー→下の枠に貼り付けてください。1行に1人。氏名の列は含めても構いません（画面表示だけに使い、相談文には入りません）。小計の「計」列は入っていても自動で読み飛ばします。</p>
+    <div class="row" id="modeRow" style="margin:14px 0 4px">
+      <span class="hint">読み取り方</span>
+      <label style="margin-right:14px"><input type="radio" name="mode" value="one" checked> 1回分を診る</label>
+      <label><input type="radio" name="mode" value="two"> 2回分を比べる</label>
+    </div>
+    <div class="row" style="margin:6px 0 10px">
+      <button type="button" class="btn ghost sm" id="btnSample">見本データを入れて試す</button>
+      <button type="button" class="btn ghost sm" id="btnClear">消す</button>
+      <span class="hint" id="parseHint"></span>
+    </div>
+    <p class="hint" style="margin:0 0 12px">ファイルの読み込みは、各欄の「ファイルを読み込む」ボタンか、欄へのドロップで行います。PDF（全体表）・CSV・TSV・テキストを読めます。読み込み先は、ボタンを押した欄・ドロップした欄に固定されます。PDFの結果はタブ区切りで欄に入るので、下に出る読み取り結果と確認表で目で確かめてから診断してください。</p>
+    <input type="file" id="pdfFile" accept="application/pdf,.pdf,.csv,.tsv,.txt,.tab,text/csv,text/tab-separated-values,text/plain" style="display:none">
+
+    <div class="feed" id="feedPrev" data-target="rawPrev" style="display:none">
+      <div class="feed-h">
+        <span class="feed-no">1回目</span>
+        <label for="rawPrev">前回の帳票</label>
+        <button type="button" class="btn ghost sm" data-pdf="rawPrev">前回のファイルを読み込む</button>
+      </div>
+      <textarea id="rawPrev" rows="8" spellcheck="false" placeholder="前回のアンケート結果を貼り付けるか、PDF・CSV・TSVのファイルをこの欄にドロップしてください。"></textarea>
+      <div class="feed-msg" id="msg-rawPrev"></div>
+      <div class="in-live" id="live-rawPrev" aria-live="polite"></div>
+      <details class="in-chk" id="chk-rawPrev" hidden>
+        <summary id="chkSum-rawPrev">診断前の確認表</summary>
+        <div class="in-chk-body" id="chkBody-rawPrev"></div>
+      </details>
+      <details class="in-ren" id="ren-rawPrev">
+        <summary>出席番号を振り直す</summary>
+        <p class="hint">PDFの帳票には出席番号が文字として入っていないため、表の並び順に振っています。名簿の番号と違うときは、開始番号と欠番（転出などで空いている番号）を指定して振り直します。</p>
+        <div class="in-ren-row">
+          <label for="renStart-rawPrev">開始番号</label>
+          <input type="number" id="renStart-rawPrev" value="1" min="1" max="999" inputmode="numeric">
+          <label for="renSkip-rawPrev">欠番</label>
+          <input type="text" id="renSkip-rawPrev" placeholder="例：4, 12, 20-22" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="in-ren-row">
+          <button type="button" class="btn ghost sm" id="renGo-rawPrev">振り直す</button>
+          <button type="button" class="btn ghost sm" id="renUndo-rawPrev" disabled>直前の振り直しを戻す</button>
+        </div>
+        <p class="hint in-ren-pre" id="renPre-rawPrev" aria-live="polite"></p>
+      </details>
+    </div>
+
+    <div class="feed" id="feedRaw" data-target="raw">
+      <div class="feed-h">
+        <span class="feed-no" id="noRaw" style="display:none">2回目</span>
+        <label id="lblRaw" for="raw">帳票データ</label>
+        <button type="button" class="btn ghost sm" data-pdf="raw" id="btnPdfRaw">ファイルを読み込む</button>
+      </div>
+      <textarea id="raw" rows="12" spellcheck="false" placeholder="1&#9;新井○○&#9;非承認&#9;3&#9;3&#9;3&#9;9&#9;4&#9;4&#9;4&#9;12&#9; …（39項目ぶんの1〜4の数字）"></textarea>
+      <div class="feed-msg" id="msg-raw"></div>
+      <div class="in-live" id="live-raw" aria-live="polite"></div>
+      <details class="in-chk" id="chk-raw" hidden>
+        <summary id="chkSum-raw">診断前の確認表</summary>
+        <div class="in-chk-body" id="chkBody-raw"></div>
+      </details>
+      <details class="in-ren" id="ren-raw">
+        <summary>出席番号を振り直す</summary>
+        <p class="hint">PDFの帳票には出席番号が文字として入っていないため、表の並び順に振っています。名簿の番号と違うときは、開始番号と欠番（転出などで空いている番号）を指定して振り直します。</p>
+        <div class="in-ren-row">
+          <label for="renStart-raw">開始番号</label>
+          <input type="number" id="renStart-raw" value="1" min="1" max="999" inputmode="numeric">
+          <label for="renSkip-raw">欠番</label>
+          <input type="text" id="renSkip-raw" placeholder="例：4, 12, 20-22" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="in-ren-row">
+          <button type="button" class="btn ghost sm" id="renGo-raw">振り直す</button>
+          <button type="button" class="btn ghost sm" id="renUndo-raw" disabled>直前の振り直しを戻す</button>
+        </div>
+        <p class="hint in-ren-pre" id="renPre-raw" aria-live="polite"></p>
+      </details>
+    </div>
+
+    <p class="hint" id="prevBox" style="display:none;margin-top:6px">出席番号で突き合わせます。番号が変わっている場合や、転入・転出があった児童は比較の対象から外し、別に一覧で出します。</p>
+    <div class="in-pair" id="in-pair" aria-live="polite" hidden></div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="btn" id="btnRead" aria-describedby="in-why">読み取って診断する</button>
+      <span class="in-why" id="in-why" role="status"></span>
+    </div>
+    <div id="parseMsg"></div>
+  </div>
+
+  <div class="card sunk">
+    <h3>判定の基準（必要なら変えられます）</h3>
+    <p class="hint">4群の判定は、帳票に「満足／不満足／非承認／侵害」の列があればそれをそのまま使います。列が無いときだけ、下の基準で推定します。既定値は実際の高学年帳票1学級29名で全員の判定が一致した値です。学年・版が違う場合は帳票の値に合わせてください。</p>
+    <div class="row" style="margin-top:12px">
+      <label>承認得点がこの値以上なら「承認あり」 <input type="number" id="cutA" value="19" min="6" max="24"></label>
+      <label>被侵害得点がこの値以下なら「侵害なし」 <input type="number" id="cutH" value="11" min="6" max="24"></label>
+    </div>
+    <div class="divider"></div>
+    <h3>全国平均（お手元の帳票の値を入れてください）</h3>
+    <p class="hint">帳票下部に印字されている「全＝全国平均」を入力します。既定値は高学年版の一例です。承認得点の全国平均は帳票によって印字が無いことがあるため、暫定値が入っています。</p>
+    <div class="row" style="margin-top:12px" id="normBox"></div>
+  </div>
+</section>
+
+<!-- ══ 02 読む ══ -->
+<section class="step" id="s1">
+  <div id="ft-plot" class="ft-slot"></div>
+  <div id="diagOut"><div class="empty">まず STEP 01 でデータを貼り付けてください。</div></div>
+</section>
+
+<!-- ══ 03 動く ══ -->
+<section class="step" id="s2">
+  <div id="planOut"><div class="empty">まず STEP 01 でデータを貼り付けてください。</div></div>
+  <div id="ft-activity" class="ft-slot"></div>
+  <div id="ft-schedule" class="ft-slot"></div>
+</section>
+
+<!-- ══ 04 渡す ══ -->
+<section class="step" id="s3">
+  <div id="promptWrap"><div class="empty">まず STEP 01 でデータを貼り付けてください。</div></div>
+</section>
+
+</main>
+
+<footer>
+  <p>この画面は保存・送信・記録をいっさい行いません。再読み込みでデータは消えます。／ Q-Uは河村茂雄氏が開発し図書文化社が発行する検査、WEBQUは株式会社WEBQU教育サポートのサービスです。本ツールはこれらとは別の非公式の道具で、質問項目の文言は収録していません。本ツールは帳票の読み取りを補助する非公式の道具であり、診断結果は教員の判断を置き換えるものではありません。いじめ・不登校が疑われる所見は、必ず校内の組織で対応してください。</p>
+</footer>
+</div>
+
+<!-- 重ねて表示する機能の置き場（個人カルテ・用語集） -->
+<div id="ft-pupil" class="ft-slot"></div>
+<div id="ft-glossary" class="ft-slot"></div>
+
+<script>
+/* ══ 送信計器：外に出る通信をすべて遮断して数える ══ */
+(function(){
+  var sent=0, blocked=0;
+  var eSent=document.getElementById('mSent'), eBlk=document.getElementById('mBlocked');
+  function bump(){ eSent.textContent=sent; eBlk.textContent=blocked; }
+  var rejection=function(){ blocked++; bump(); return new Error('外部送信は遮断されました'); };
+  window.fetch=function(){ return Promise.reject(rejection()); };
+  var XO=XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open=function(){ rejection(); throw new Error('外部送信は遮断されました'); };
+  if(navigator.sendBeacon){ navigator.sendBeacon=function(){ rejection(); return false; }; }
+  window.WebSocket=function(){ rejection(); throw new Error('外部送信は遮断されました'); };
+  document.getElementById('mTest').addEventListener('click',function(){
+    window.fetch('https://example.com/test').catch(function(){});
+    this.textContent='遮断を確認';
+    var b=this; setTimeout(function(){ b.textContent='動作を確かめる'; },2200);
+  });
+  bump();
+})();
+</script>
+<script>
+/* ══ 画面の表示（デザイン担当）：画面の色の切り替え ══
+   選んだ色はこのページの変数だけに持つ。保存しないので、再読み込みで端末の設定に戻る。 */
+(function(){
+  var root = document.documentElement, sel = document.getElementById('gsTheme');
+  var theme = 'auto';
+  function setTheme(v){
+    theme = (v==='light' || v==='dark') ? v : 'auto';
+    if(theme==='auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme);
+  }
+  if(sel){
+    sel.value = 'auto';   // ブラウザがフォームの状態を戻しても、端末の設定から始める
+    sel.addEventListener('change', function(){ setTheme(sel.value); });
+  }
+})();
+/* 送信計器と手順ナビの高さを変数に持つ（追従するナビの位置と、移動先の余白に使う） */
+(function(){
+  var root = document.documentElement, m = document.querySelector('.meter'), r = document.getElementById('rail');
+  function fit(){
+    if(m) root.style.setProperty('--meter-h', (getComputedStyle(m).position==='sticky' ? m.offsetHeight : 0)+'px');
+    if(r) root.style.setProperty('--rail-h', r.offsetHeight+'px');
+  }
+  fit(); window.addEventListener('resize', fit); window.addEventListener('load', fit);
+  if(window.ResizeObserver){ var ro = new ResizeObserver(fit); if(m) ro.observe(m); if(r) ro.observe(r); }
+})();
+</script>
+<script src="js/core.js"></script>
+<script src="js/app.js"></script>
+<!-- 実践ナビのカード一覧（manabitane.jp/activity-portal の写し。通信はしない） -->
+<script src="js/data/activity-catalog.js"></script>
+<!-- 機能（各担当のファイル。window.GS の受け口だけを使う） -->
+<script src="js/features/activity-link.js"></script>
+<script src="js/features/plot.js"></script>
+<script src="js/features/pupil.js"></script>
+<script src="js/features/schedule.js"></script>
+<script src="js/features/guide.js"></script>
+</body>
+</html>

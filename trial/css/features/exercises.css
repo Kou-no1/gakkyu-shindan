@@ -1,0 +1,96 @@
+/* エクササイズ・指導案（exercises）— このファイルは担当だけが編集する。色・余白は css/app.css の変数を使う */
+
+/* ── カードの追加部分 ── */
+.act .ex-meta{display:inline-block;margin-left:4px;font-size:12px;color:var(--ink-3);white-space:nowrap}
+.ex-pre{margin:10px 0 0;padding:8px 12px;border-left:2px solid var(--alert);border-radius:var(--r);background:var(--alert-soft);color:var(--ink);font-size:13px;line-height:1.7}
+.act .ex-pre{margin:10px 0 0 24px}
+.ex-tools{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:12px 0 0 24px}
+.ex-tools .hint{font-size:12px}
+.ex-flash{animation:ex-flash 1.6s ease-out 1}
+@keyframes ex-flash{0%{background:var(--accent-soft)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.ex-flash{animation:none;outline:2px solid var(--accent);outline-offset:4px}}
+
+/* ── 今は見送るもの ── */
+.ex-held{margin-top:12px}
+.ex-held .hint{margin:0}
+.ex-held-k{font-weight:400;color:var(--alert)}
+.ex-held-l{margin:4px 0 0;padding-left:1.15em;font-size:13px;color:var(--ink-2)}
+.ex-held-l li{margin-bottom:2px}
+.ex-why{font-size:12px;color:var(--ink-3)}
+
+/* ── 6週間の実施プログラム ── */
+.ex-weeks{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
+.ex-week{border:1px solid var(--rule-soft);border-left:3px solid var(--accent);border-radius:var(--r);padding:9px 12px 8px;background:var(--surface);min-width:0}
+.ex-week.ex-t0{border-left-color:var(--ink-3)}
+.ex-week.ex-t2{border-left-color:var(--warn)}
+.ex-week.ex-t3{border-left-color:var(--deep)}
+.ex-wh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:2px}
+.ex-wn{font-family:var(--f-data);font-size:11.5px;letter-spacing:.08em;color:var(--ink-3)}
+.ex-wt{font-size:12.5px;color:var(--ink-2)}
+.ex-wi{list-style:none;margin:0;padding:0;font-size:13.5px}
+.ex-wi li{padding:6px 0 4px;border-top:1px dashed var(--rule-soft);line-height:1.6}
+.ex-wi li:first-child{border-top:0}
+.ex-wm{display:block;font-size:12px;color:var(--ink-3)}
+.ex-jump{background:none;border:0;padding:0;margin:0 4px 0 0;font:inherit;color:var(--deep);text-align:left;cursor:pointer;
+  text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.ex-jump:hover{text-decoration-color:var(--accent)}
+.ex-prog-note{margin-top:10px}
+
+/* ── 絞り込み ── */
+.ex-filter{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 12px;background:var(--surface-sunk);border-radius:var(--r)}
+.ex-fgroup{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ex-flabel{font-size:12px;color:var(--ink-3);margin-right:2px}
+.ex-fbtn{border:1px solid var(--rule);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:2px 12px;font-size:12.5px;line-height:1.7}
+.ex-fbtn:hover{border-color:var(--accent)}
+.ex-fbtn[aria-pressed="true"]{background:var(--deep);border-color:var(--deep);color:var(--surface)}
+.ex-fn{font-family:var(--f-data);margin-left:5px;color:var(--ink-2)}
+.ex-fcount{flex-basis:100%;margin:0;font-size:12.5px}
+.ex-list > .act[hidden],.ex-none[hidden],.ex-more[hidden]{display:none!important}
+.ex-none{margin-top:14px}
+.ex-more{margin-top:12px}
+
+@media (max-width:760px){
+  .act .ex-pre,.ex-tools{margin-left:0}
+  .ex-filter{gap:8px 12px}
+}
+
+/* ── 指導案（GS.printHTML で #gs-print に入れて印刷する。画面には出ない） ── */
+@page ex-lp{size:A4 portrait;margin:12mm 13mm 12mm}
+.ex-lp{page:ex-lp;font-family:var(--f-body);color:var(--ink);font-size:9.3pt;line-height:1.55;
+  font-feature-settings:"palt" 1;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ex-lp *{box-sizing:border-box}
+.ex-lp-h{border-bottom:1.2pt solid var(--ink);padding-bottom:2mm}
+.ex-lp-k{margin:0;font-size:8.4pt;letter-spacing:.08em;color:var(--ink-2)}
+.ex-lp h1{font-family:var(--f-disp);font-weight:400;font-size:16pt;line-height:1.35;letter-spacing:.02em;margin:.6mm 0 2mm}
+.ex-lp h2{font-family:var(--f-body);font-weight:700;font-size:10pt;line-height:1.4;letter-spacing:.02em;
+  margin:3.2mm 0 1.2mm;padding-bottom:.6mm;border-bottom:.5pt solid var(--ink-3);break-after:avoid}
+.ex-lp p{margin:0 0 1mm}
+.ex-lp ul,.ex-lp ol{margin:0;padding-left:1.4em}
+.ex-lp li{margin:0 0 .6mm}
+.ex-lp table{width:100%;border-collapse:collapse;font-family:var(--f-body);font-size:8.6pt;line-height:1.5;font-variant-numeric:tabular-nums}
+.ex-lp th,.ex-lp td{border:.5pt solid var(--ink-3);padding:.9mm 1.4mm;vertical-align:top;text-align:left;
+  color:var(--ink);font-size:inherit;letter-spacing:0}
+.ex-lp th{font-weight:700;background:var(--surface-sunk)}
+.ex-lp td.n,.ex-lp th.n{text-align:right;white-space:nowrap}
+.ex-lp thead{display:table-header-group}
+.ex-lp tr{break-inside:avoid}
+.ex-lp tbody tr:hover{background:transparent}
+.ex-lp-fill{margin-top:1mm}
+.ex-lp-fill th{width:4.2em;white-space:nowrap;font-weight:400;color:var(--ink-2);background:transparent}
+.ex-lp-fill td{height:7mm}
+.ex-lp-fill td:last-child{width:22%}
+.ex-lp-goal{font-weight:700}
+.ex-lp-meta,.ex-lp-note,.ex-lp-ref{font-size:8.2pt;color:var(--ink-2)}
+.ex-lp-ev{margin:1mm 0 1.2mm}
+.ex-lp-flow col.c-ph{width:3.4em}
+.ex-lp-flow col.c-t{width:3em}
+.ex-lp-flow col.c-act{width:26%}
+.ex-lp-flow col.c-re{width:23%}
+.ex-lp .ex-lp-ph{text-align:center;white-space:nowrap}
+.ex-lp-ph span{display:block;font-weight:400;font-size:7.8pt}
+.ex-lp .ex-lp-t{text-align:right;white-space:nowrap}
+.ex-lp-tag{display:inline-block;border:.5pt solid var(--ink-2);border-radius:1.5pt;padding:0 1mm;margin-right:1mm;font-size:7.8pt;line-height:1.45}
+.ex-lp-no{font-weight:700;margin-right:1.2mm}
+.ex-lp-ref{margin-top:2mm}
+.ex-lp-f{margin-top:3mm;padding-top:1.2mm;border-top:.5pt solid var(--ink-3);font-size:7.6pt;color:var(--ink-3)}

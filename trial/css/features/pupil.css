@@ -1,0 +1,208 @@
+/* 個人カルテ（pupil）— このファイルは担当だけが編集する。色・余白は css/app.css の変数（--ink, --accent など）を使う */
+
+/* ── 入口：STEP 02 の [data-no]（所見カード・得点表の行・前回比較のリスト） ── */
+#diagOut .pc-open{cursor:pointer}
+#diagOut .pc-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#diagOut tr.pc-open:focus-visible{outline-offset:-2px}
+#diagOut tr.pc-open:focus-visible td{background:var(--accent-soft)}
+#diagOut tr.pc-open:hover td:nth-child(-n+2),
+#diagOut .pupil.pc-open:hover .nm,
+#diagOut li.pc-open:hover,
+#diagOut .pc-open:not(tr):not(.pupil):not(li):hover{text-decoration:underline;text-underline-offset:3px}
+@media (hover:hover){
+  #diagOut .pupil.pc-open .pupil-h::after{content:"個人カルテを開く";margin-left:auto;font-size:12px;color:var(--accent);
+    text-decoration:underline;text-underline-offset:3px;opacity:0;transition:opacity .12s}
+  #diagOut .pupil.pc-open:hover .pupil-h::after,
+  #diagOut .pupil.pc-open:focus-visible .pupil-h::after{opacity:1}
+}
+
+/* ── ダイアログ ───────────────── */
+.pc-dlg{
+  width:min(980px, calc(100vw - 24px));max-width:none;
+  max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
+  margin:auto;padding:0;
+  border:1px solid var(--rule);border-radius:var(--r);
+  background:var(--surface);color:var(--ink);
+  overflow:auto;overscroll-behavior:contain;
+  scroll-padding-top:96px;scroll-padding-bottom:72px;
+  box-shadow:0 18px 48px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.pc-dlg::backdrop{background:var(--scrim)}
+
+.pc-top{
+  position:sticky;top:0;z-index:3;
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;
+  padding:14px 24px 12px;background:var(--surface);border-bottom:1px solid var(--rule-soft);
+}
+.pc-title{flex:1 1 15em;min-width:0;margin:0;font-size:20px;line-height:1.35}
+.pc-title:focus{outline:none}
+.pc-title .k{margin-bottom:3px}
+.pc-who{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+.pc-no{font-family:var(--f-data);font-size:17px;letter-spacing:.02em}
+.pc-nm{font-size:18px;overflow-wrap:anywhere}
+.pc-nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pc-pos{min-width:4.6em;text-align:center;font-family:var(--f-data);font-variant-numeric:tabular-nums;font-size:12px;color:var(--ink-3)}
+.pc-nav [data-pc-close]{margin-left:6px}
+
+.pc-body{padding:4px 24px 20px}
+.pc-sec{padding:18px 0 6px;border-top:1px solid var(--rule-soft)}
+.pc-sec:first-child{border-top:0;padding-top:14px}
+.pc-sec>h3{margin-bottom:10px}
+.pc-sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:14px 0 4px;font-size:13.5px;font-weight:400}
+.pc-sub small,.pc-grp h4 small,.pc-dom-n small,.pc-cmp small{font-size:11.5px;color:var(--ink-3)}
+
+/* 概要・所見 */
+.pc-tags{display:flex;flex-wrap:wrap;gap:6px 2px;margin-bottom:8px}
+.pc-find{list-style:none;margin:0;padding:0}
+.pc-find li{display:grid;grid-template-columns:6em minmax(0,1fr);gap:4px 10px;align-items:baseline;
+  padding:7px 0;border-bottom:1px solid var(--rule-soft);font-size:13.5px;color:var(--ink-2)}
+.pc-find li:last-child{border-bottom:0}
+.pc-find .chip{justify-self:start}
+
+/* 8領域（本人の棒・学級平均の点・全国平均の線） */
+.pc-legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 6px;font-size:12px;color:var(--ink-3)}
+.pc-legend span{display:inline-flex;align-items:center;gap:6px}
+.pc-lg-bar{display:inline-block;width:14px;height:10px;background:var(--accent);border-radius:0 4px 4px 0}
+.pc-lg-bar.rev{background:color-mix(in srgb, var(--alert) 82%, var(--surface));margin-left:-3px}
+.pc-lg-avg{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
+.pc-lg-nat{display:inline-block;width:2px;height:16px;background:var(--ink-2)}
+.pc-doms{list-style:none;margin:0;padding:0}
+.pc-dom{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.4em 9.6em;gap:2px 12px;align-items:center;padding:7px 0;font-size:13px}
+.pc-dom-n small{display:block;line-height:1.3}
+.pc-trk{position:relative;height:10px;background:var(--surface-sunk);border-radius:1px}
+.pc-bar{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:0 4px 4px 0}
+.pc-dom.rev .pc-bar{background:color-mix(in srgb, var(--alert) 82%, var(--surface))}
+.pc-nat{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--ink-2)}
+.pc-avg{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
+.pc-dom-v{font-family:var(--f-data);font-variant-numeric:tabular-nums;text-align:right;font-size:12px;color:var(--ink-3)}
+.pc-dom-v b{font-weight:400;font-size:16px;color:var(--ink)}
+.pc-dom-s{font-family:var(--f-data);font-variant-numeric:tabular-nums;font-size:12px;color:var(--ink-3)}
+.pc-tot{margin:8px 0 2px}
+
+/* 前回との比較 */
+.pc-move{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;font-size:13.5px}
+.pc-mv{margin-left:4px;color:var(--ink-2)}
+.pc-mv.pc-stay{color:var(--alert)}
+.pc-cmp{width:auto;min-width:min(100%, 26em);margin:6px 0 8px}
+
+/* 関係する手立て */
+.pc-acts{list-style:none;margin:0;padding:0}
+.pc-acts li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--rule-soft);font-size:13.5px}
+.pc-acts li:last-child{border-bottom:0}
+.pc-ph{font-family:var(--f-data);font-size:11px;letter-spacing:.06em;color:var(--ink-3);white-space:nowrap}
+.pc-at{flex:1 1 14em;min-width:0}
+.pc-hitno{font-family:var(--f-data);font-size:12px;color:var(--ink-3)}
+.pc-go{margin-left:auto;padding:2px 0;border:0;background:none;color:var(--accent);font-size:12.5px;
+  text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.pc-go:hover{color:var(--deep)}
+.pc-go-none{margin-left:auto;font-size:12px}
+.pc-more{margin-top:2px;border-top:1px solid var(--rule-soft)}
+.pc-more summary{padding:7px 0;font-size:12.5px;color:var(--accent);cursor:pointer}
+.pc-more summary:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* 39項目 */
+.pc-grp{margin-top:14px}
+.pc-grp h4{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0 0 6px;font-size:13.5px;font-weight:400}
+.pc-sc{font-family:var(--f-data);font-size:12.5px;color:var(--ink-2)}
+.pc-items{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill, minmax(min(100%, 262px), 1fr));gap:6px}
+.pc-it{display:grid;grid-template-columns:1.8em minmax(0,1fr) auto;grid-template-areas:"no tx v" "no mt v";gap:3px 8px;align-items:start;
+  padding:8px 10px;border:1px solid var(--rule-soft);border-radius:var(--r);background:var(--surface);font-size:12.5px;line-height:1.55}
+.pc-it-no{grid-area:no;font-family:var(--f-data);font-size:11.5px;color:var(--ink-3);padding-top:1px}
+.pc-it-tx{grid-area:tx}
+.pc-it-v{grid-area:v;min-width:1.4em;font-family:var(--f-data);font-size:19px;line-height:1.15;text-align:right}
+.pc-it-mt{grid-area:mt;display:flex;flex-wrap:wrap;gap:1px 10px;font-size:11.5px;color:var(--ink-3)}
+.pc-it.hit{background:var(--alert-soft);border-color:color-mix(in srgb, var(--alert) 40%, var(--rule-soft));box-shadow:inset 3px 0 0 var(--alert)}
+.pc-it.hit .pc-it-mt{color:var(--ink-2)}
+.pc-mk{color:var(--alert);white-space:nowrap}
+.pc-rv{padding:0 5px;border:1px solid var(--rule);border-radius:2px;font-size:11px;line-height:1.5;color:var(--ink-2)}
+
+.pc-foot{position:sticky;bottom:0;z-index:3;padding:10px 24px;background:var(--surface);border-top:1px solid var(--rule-soft)}
+.pc-foot-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.pc-keys{margin-left:auto}
+
+/* 印刷の選択（氏名を入れる／番号だけ） */
+.pc-popt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px;padding-top:10px;border-top:1px solid var(--rule-soft)}
+.pc-popt[hidden]{display:none}
+.pc-pf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 6px 0 0;padding:0;border:0}
+.pc-pf legend{float:left;margin-right:4px;padding:0;font-size:13px;color:var(--ink-2)}
+.pc-pf label{display:inline-flex;align-items:center;gap:5px}
+.pc-pf input{accent-color:var(--accent)}
+.pc-pf-note{font-size:12px;color:var(--ink-3)}
+.pc-pnote{flex-basis:100%;margin:0}
+
+/* STEP 03 へ移ったときの目印 */
+.pc-flash{animation:pc-flash 2.4s ease-out 1}
+@keyframes pc-flash{0%,45%{background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent)}100%{background:transparent;box-shadow:0 0 0 2px transparent}}
+@media (prefers-reduced-motion:reduce){.pc-flash{animation:none;outline:2px solid var(--accent);outline-offset:4px}}
+
+@media (max-width:620px){
+  .pc-top,.pc-body,.pc-foot{padding-left:16px;padding-right:16px}
+  .pc-dom{grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
+  .pc-trk{grid-column:1 / -1;grid-row:2}
+  .pc-dom-s{grid-column:1 / -1;grid-row:3}
+  .pc-find li{grid-template-columns:1fr}
+}
+/* ── 印刷用の個票（GS.printHTML に渡す）─────────────────
+   名前付きのページ（pc-karte）にして、ほかの機能の印刷の用紙設定には触れない。
+   画面の外で高さを測るので、画面でも同じ寸法で組めるよう media で分けない。 */
+@page pc-karte{size:A4 portrait;margin:10mm}
+.pc-print{page:pc-karte;box-sizing:border-box;width:190mm;height:275mm;display:flex;flex-direction:column;gap:2.4mm;
+  font-family:var(--f-body);font-size:8pt;line-height:1.45;color:var(--ink);background:var(--surface);
+  font-feature-settings:"palt" 1;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pc-print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pc-print.pc-natural{height:auto}
+.pc-print h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 3mm;margin:0 0 1mm;padding-bottom:.6mm;
+  border-bottom:.3mm solid var(--rule);font-size:9pt;line-height:1.35}
+.pc-print h3 small{font-size:6.6pt;color:var(--ink-2)}
+.pc-print h4{margin:0;font-size:7.2pt;font-weight:400;line-height:1.5;color:var(--ink-2);border-bottom:.2mm solid var(--rule)}
+.pc-print p{margin:0}
+.pc-print ul{margin:0;padding:0;list-style:none}
+.pc-p-head{display:flex;align-items:baseline;justify-content:space-between;gap:4mm;padding-bottom:1mm;border-bottom:.6mm solid var(--ink)}
+.pc-p-ttl{font-family:var(--f-disp);font-size:15pt;letter-spacing:.04em}
+.pc-p-ttl small{margin-left:3mm;font-family:var(--f-body);font-size:8pt;letter-spacing:0;color:var(--ink-2)}
+.pc-p-date{font-size:7.5pt;color:var(--ink-2)}
+.pc-p-id{display:flex;flex-wrap:wrap;align-items:baseline;gap:1mm 4mm;font-size:8.5pt}
+.pc-p-no{font-family:var(--f-data);font-size:13pt}
+.pc-p-nm{font-size:13pt}
+.pc-p-tag{padding:0 1.6mm;border:.25mm solid var(--ink-2);border-radius:.6mm}
+.pc-p-cols{display:grid;grid-template-columns:1fr 1fr;gap:5mm;align-items:start}
+.pc-p-find li{display:grid;grid-template-columns:4.4em minmax(0,1fr);gap:1.5mm;padding:.5mm 0;border-bottom:.2mm solid var(--rule-soft);font-size:7.6pt;line-height:1.4}
+.pc-p-key{display:flex;flex-wrap:wrap;gap:0 3.5mm;margin-bottom:.6mm;font-size:6.6pt;color:var(--ink-2)}
+.pc-p-key i{display:inline-block;vertical-align:middle;margin-right:1mm}
+.pc-p-lb{width:3.4mm;height:2.2mm;background:var(--accent);border-radius:0 .8mm .8mm 0}
+.pc-p-la{width:2.2mm;height:2.2mm;border-radius:50%;background:var(--ink)}
+.pc-p-ln{width:.5mm;height:3.2mm;background:var(--ink)}
+.pc-p-dom{display:grid;grid-template-columns:6.6em minmax(0,1fr) 3.4em 7.8em;gap:0 1.8mm;align-items:center;padding:.45mm 0;font-size:7.4pt;line-height:1.25}
+.pc-p-dom.cmp{grid-template-columns:6.6em minmax(0,1fr) 3.4em 7.8em 2.4em}
+.pc-p-dom small{display:block;font-size:6pt;color:var(--ink-3)}
+.pc-p-trk{position:relative;height:2.4mm;background:var(--surface-sunk)}
+.pc-p-bar{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:0 .8mm .8mm 0}
+.pc-p-dom.rev .pc-p-bar{background:color-mix(in srgb, var(--alert) 82%, var(--surface))}
+.pc-p-nat{position:absolute;top:-.9mm;bottom:-.9mm;width:.5mm;margin-left:-.25mm;background:var(--ink)}
+.pc-p-avg{position:absolute;top:50%;width:2.2mm;height:2.2mm;margin:-1.1mm 0 0 -1.1mm;border-radius:50%;background:var(--ink);box-shadow:0 0 0 .4mm var(--surface)}
+.pc-p-v{text-align:right;font-family:var(--f-data)}
+.pc-p-v .delta{font-size:7.4pt}
+.pc-p-s{font-family:var(--f-data);font-size:6.6pt;color:var(--ink-2)}
+.pc-p-note{margin-top:.8mm!important;font-size:6.8pt;color:var(--ink-2)}
+.pc-p-items{column-count:2;column-gap:5mm}
+.pc-p-grp{break-inside:avoid;margin-bottom:1.2mm}
+.pc-p-it{display:grid;grid-template-columns:3.6mm minmax(0,1fr) 5mm 7.6mm;gap:0 1mm;align-items:baseline;
+  padding:.2mm 0;border-bottom:.15mm solid var(--rule-soft);font-size:7pt;line-height:1.32}
+.pc-p-items.cmp .pc-p-it{grid-template-columns:3.6mm minmax(0,1fr) 5mm 4.6mm 7.6mm}
+.pc-p-it .n{font-family:var(--f-data);color:var(--ink-3)}
+.pc-p-it .v{text-align:right;font-family:var(--f-data);font-size:8pt}
+.pc-p-it .s{text-align:right;font-family:var(--f-data);font-size:6.4pt;color:var(--ink-2)}
+.pc-p-it.hit{background:var(--alert-soft)}
+.pc-p-it.hit .v{color:var(--alert)}
+.pc-p-list li{padding:.35mm 0;border-bottom:.15mm solid var(--rule-soft);font-size:7.4pt;line-height:1.35}
+.pc-p-ph{display:inline-block;min-width:5.4em;font-family:var(--f-data);font-size:6.4pt;color:var(--ink-2)}
+.pc-p-memo{flex:1 1 auto;min-height:16mm;display:flex;flex-direction:column}
+.pc-natural .pc-p-memo{flex:none;height:16mm}
+.pc-p-lines{flex:1 1 auto;background-image:repeating-linear-gradient(to bottom, transparent 0 6.6mm, var(--rule) 6.6mm 6.85mm)}
+.pc-p-foot{padding-top:.8mm;border-top:.3mm solid var(--rule);font-size:6.6pt;color:var(--ink-2)}
+.pc-measure{position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none}
+
+/* ブラウザの印刷ではダイアログを出さない（個票は GS.printHTML で別に印刷する） */
+@media print{
+  .pc-dlg,.pc-dlg::backdrop{display:none!important}
+}
