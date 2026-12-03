@@ -22,7 +22,7 @@ const EXTS = new Set(['.html', '.js', '.css', '.mjs', '.cjs']);
 const CODE_URL_ALLOW = [
   { re: /^https:\/\/manabitane\.jp\/activity-portal\/(?:\?id=[A-Za-z0-9]*)?$/, why: '実践ナビ（外へのリンクはここだけ）' },
   { re: /^http:\/\/www\.w3\.org\/2000\/svg$/, why: 'SVGの名前空間（取りに行かない識別子）', anywhere: true },
-  { re: /^https:\/\/example\.com\/test$/, why: '送信計器の遮断テスト（index.html のみ。fetch は遮断済みで外に出ない）', file: 'index.html' },
+  { re: /^https:\/\/example\.com\/test$/, why: '送信計器の遮断テスト（index.html と試作版 trial/index.html のみ。fetch は遮断済みで外に出ない）', files: ['index.html', 'trial/index.html'] },
 ];
 
 const problems = [];
@@ -109,7 +109,7 @@ function auditUrls(rel, src, segs) {
     const inComment = seg && seg.t === 'comment';
     info.urls.push({ file: rel, line, url, where: inComment ? 'コメント' : 'コード' });
     if (inComment) continue;
-    const ok = CODE_URL_ALLOW.some(a => a.re.test(url) && (!a.file || a.file === rel));
+    const ok = CODE_URL_ALLOW.some(a => a.re.test(url) && (!a.files || a.files.includes(rel)));
     if (!ok) fail(rel, line, '許可リストにない外部URL（コード中）：' + url);
   }
   // 画面の中に直に書いた href／src／action（URL の文字列が組み立て式でも拾えるよう、属性の頭だけ見る）
